@@ -1,11 +1,9 @@
 import json
 from mimetypes import guess_type
 from base64 import b64encode
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from threading import Lock
-from time import monotonic, sleep
+from time import sleep
 from urllib.parse import parse_qs, urljoin, urlsplit
 from uuid import UUID, uuid4
 
@@ -170,6 +168,8 @@ def render_recap() -> None:
     st.subheader(f"{number} / {len(scenes)} · {scene['title']}")
     if background := asset_path(scene["background"]):
         st.image(image_data_url(background), width="stretch")
+    else:
+        st.info("이 장면의 배경 이미지를 불러올 수 없습니다.")
 
     for event_id in scene["events"]:
         event = events[event_id]
@@ -562,15 +562,6 @@ REFRESH_COOLDOWN = 60
 KST = timezone(timedelta(hours=9))
 
 
-@dataclass(frozen=True)
-class Snapshot:
-    notices: tuple[dict, ...]
-    collected_at: datetime | None
-    pages: int
-    skipped_rows: int = 0
-    error: str | None = None
-
-
 def parse_notices(html: bytes) -> tuple[list[dict], int]:
     """원본 목록 표에서 제목 링크와 데스크톱용 메타데이터 열을 읽는다."""
     # 응답 HTML을 BeautifulSoup 객체로 만들고 공지 목록 표를 찾는다.
@@ -622,7 +613,8 @@ def parse_notices(html: bytes) -> tuple[list[dict], int]:
     return notices, skipped
 
 
-def collect_notices() -> Snapshot:
+@st.cache_data(ttl=REFRESH_COOLDOWN, show_spinner=False)
+def collect_notices() -> dict:
     # Requests로 목록을 받아 페이지 사이에 쉬고, 오류가 나면 추가 요청을 중단한다.
     notices: dict[str, dict] = {}
     pages = skipped = 0
@@ -652,54 +644,30 @@ def collect_notices() -> Snapshot:
                 notices.setdefault(notice["url"], notice)
             pages += 1
             skipped += dropped
-    return Snapshot(
-        tuple(notices.values()), datetime.now(KST) if pages else None, pages, skipped, error
-    )
+    return {
+        "notices": list(notices.values()),
+        "collected_at": datetime.now(KST) if pages else None,
+        "pages": pages,
+        "skipped_rows": skipped,
+        "error": error,
+    }
 
 
-class NoticeCache:
-    """같은 서버의 방문자들이 캐시와 원본 재요청 간격을 공유한다."""
-
-    def __init__(self) -> None:
-        self._lock = Lock()
-        self._snapshot: Snapshot | None = None
-        self._updated_at = float("-inf")
-        self._last_attempt = float("-inf")
-        self._error: str | None = None
-
-    def read(self, refresh: bool = False) -> tuple[Snapshot | None, str | None, bool]:
-        with self._lock:
-            now = monotonic()
-            if now - self._last_attempt < REFRESH_COOLDOWN:
-                return self._snapshot, self._error, refresh
-            if not refresh and self._error is None and now - self._updated_at < CACHE_TTL:
-                return self._snapshot, None, False
-            result = collect_notices()
-            self._last_attempt = monotonic()
-            self._error = result.error
-            # 실패 시 기존 데이터가 더 완전하면 새 결과로 덮어쓰지 않는다.
-            if result.pages and (
-                self._snapshot is None or result.pages >= self._snapshot.pages
-            ):
-                self._snapshot = result
-                self._updated_at = self._last_attempt
-            return self._snapshot, self._error, False
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def cached_notices() -> dict:
+    # 평소에는 15분간 재사용하고, 새로고침해도 수집 함수의 1분 캐시는 남긴다.
+    return collect_notices()
 
 
 RESULTS_PER_SCREEN = 8
 PAGE_KEY = "humanities_notice_result_page"
 
 
-@st.cache_resource
-def get_notice_cache() -> NoticeCache:
-    return NoticeCache()
-
-
 def reset_result_page() -> None:
     st.session_state[PAGE_KEY] = 1
 
 
-def notices_to_frame(notices: tuple[dict, ...]) -> pd.DataFrame:
+def notices_to_frame(notices: list[dict]) -> pd.DataFrame:
     """수집한 공지를 표로 바꾸고 날짜·조회수를 정렬할 수 있게 변환한다."""
     # 공지 딕셔너리 목록을 DataFrame으로 바꿔 검색과 정렬에 사용한다.
     frame = pd.DataFrame(notices)
@@ -771,24 +739,29 @@ def render_notices() -> None:
     st.write(f"서울대학교 인문대학 공지 게시판의 첫 {PAGE_COUNT}페이지를 읽어 분류, 제목, 작성일, 조회수를 모아요.")
     st.link_button("서울대학교 인문대학 공지 원본", NOTICE_URL)
 
-    refresh = st.button("새로고침", key="notice_refresh")
-    st.caption("새로고침을 누르면 게시판을 다시 읽습니다. 수집 시각은 지금 보고 있는 목록을 가져온 때입니다.")
+    if st.button("새로고침", key="notice_refresh"):
+        cached_notices.clear()
+    st.caption("새로고침 시 최근 1분 이내 수집 결과가 있으면 그대로 사용합니다. 수집 시각은 표시 중인 목록을 읽은 때입니다.")
     with st.spinner("인문대학 공지를 불러오는 중입니다."):
-        snapshot, error, throttled = get_notice_cache().read(refresh=refresh)
-    if throttled:
-        st.info("최근에 원본 접속을 시도했습니다. 새로고침은 마지막 시도 후 1분부터 가능합니다.")
-    if error:
-        st.warning(error + (" 확보된 공지를 표시합니다." if snapshot else " 잠시 후 다시 시도해 주세요."))
-    if snapshot is None:
+        result = cached_notices()
+    previous = st.session_state.get("last_notice_result")
+    snapshot = result
+    if result["error"]:
+        cached_notices.clear()
+        if previous and previous["pages"] > result["pages"]:
+            snapshot = previous
+        st.warning(result["error"] + (" 확보된 공지를 표시합니다." if snapshot["pages"] else " 잠시 후 다시 시도해 주세요."))
+    if not snapshot["pages"]:
         st.stop()
+    st.session_state["last_notice_result"] = snapshot
     st.caption(
-        f"수집 시각 {snapshot.collected_at:%Y-%m-%d %H:%M:%S} (한국시간)"
-        f" · 원본 목록 {snapshot.pages}/{PAGE_COUNT}페이지 · 중복 제거 후 {len(snapshot.notices):,}건"
+        f"수집 시각 {snapshot['collected_at']:%Y-%m-%d %H:%M:%S} (한국시간)"
+        f" · 원본 목록 {snapshot['pages']}/{PAGE_COUNT}페이지 · 중복 제거 후 {len(snapshot['notices']):,}건"
     )
-    if snapshot.skipped_rows:
-        st.caption(f"제목이나 원문 링크를 확인할 수 없는 행 {snapshot.skipped_rows}개를 제외했습니다.")
+    if snapshot["skipped_rows"]:
+        st.caption(f"제목이나 원문 링크를 확인할 수 없는 행 {snapshot['skipped_rows']}개를 제외했습니다.")
 
-    notices = notices_to_frame(snapshot.notices)
+    notices = notices_to_frame(snapshot["notices"])
 
     with st.container(key="notice_filters"):
         keyword = st.text_input(
