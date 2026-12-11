@@ -15,7 +15,6 @@ import requests
 import streamlit as st
 from bs4 import BeautifulSoup
 from PIL import Image
-from streamlit.components.v1 import declare_component
 
 
 # 파일 경로와 공통 데이터
@@ -24,8 +23,7 @@ from streamlit.components.v1 import declare_component
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 DATA_DIR = ASSETS / "data"
-GAME_DIR = ASSETS / "recap_game"
-GAME_IMAGE_DIR = ROOT / "static" / "recap_game"
+RECAP_IMAGES = ASSETS / "recap"
 CLASS_GROUP_IMAGE = ASSETS / "class_group.png"
 
 
@@ -34,16 +32,16 @@ def load_data(filename: str) -> dict | list:
 
 
 def load_events() -> list[dict]:
-    """타임라인과 게임이 사용하는 공통 행사 데이터를 읽는다."""
+    """타임라인과 추억 여행이 사용하는 공통 행사 데이터를 읽는다."""
     return load_data("events.json")
 
 
 def asset_path(relative: str | None) -> Path | None:
-    """게임 폴더 안의 실제 이미지 파일만 제공한다."""
+    """추억 여행 폴더 안의 실제 이미지 파일만 제공한다."""
     if not relative:
         return None
-    path = (GAME_IMAGE_DIR / relative).resolve()
-    if not path.is_relative_to(GAME_IMAGE_DIR) or path.suffix.lower() not in {
+    path = (RECAP_IMAGES / relative).resolve()
+    if not path.is_relative_to(RECAP_IMAGES) or path.suffix.lower() not in {
         ".png", ".jpg", ".jpeg", ".webp"
     }:
         return None
@@ -57,11 +55,6 @@ def image_data_url(path: Path) -> str:
     return f"data:{mime};base64,{data}"
 
 
-def game_image(relative: str | None) -> str | None:
-    path = asset_path(relative)
-    return image_data_url(path) if path else None
-
-
 def available_photos(event: dict) -> list[str]:
     """화면에 표시할 이미지 경로만 반환하고 출처는 행사 데이터에 둔다."""
     photos = []
@@ -72,139 +65,43 @@ def available_photos(event: dict) -> list[str]:
     return photos
 
 
-def load_level() -> dict:
-    level = json.loads((GAME_DIR / "level.json").read_text(encoding="utf-8"))
-    events = {event["id"]: event for event in load_events()}
-    memories = []
-    for placement in level["memories"]:
-        event = events[placement["event_id"]]
-        item = event["item"]
-        # 게임 배치에는 좌표만 두고, 제목·날짜·사진은 타임라인과 같은 데이터에서 가져온다.
-        memories.append({
-            "id": event["id"], "x": placement["x"], "y": placement["y"],
-            "date": event["date"], "title": event["title"],
-            "description": event["description"], "photos": [game_image(photo) for photo in available_photos(event)],
-            "item": {
-                **item,
-                "image": game_image(item["image"]),
-            },
-        })
-    level["memories"] = memories
-    level["sprites"] = {
-        slot: game_image(relative)
-        for slot, relative in level["sprites"].items()
-    }
-    for stage in level["seasons"]:
-        stage["background"] = game_image(stage["background"])
-    return level
+# 홈과 추억 여행
 
 
-# 회고 게임의 진행 상태
+def set_scene(number: int) -> None:
+    st.session_state["recap_scene"] = number
+    st.session_state["recap_slider"] = number
 
 
-GAME_VERSION = 3
-canvas_game = declare_component("recap_canvas", path=str(GAME_DIR))
+def sync_scene_from_slider() -> None:
+    st.session_state["recap_scene"] = st.session_state["recap_slider"]
 
 
-def start_game() -> None:
-    """새 게임에 고유 ID를 부여해 이전 화면의 메시지와 분리한다."""
-    st.session_state["recap_game"] = {
-        "version": GAME_VERSION,
-        "run_id": uuid4().hex,
-        "progress": {"seq": 0, "checkpoint": 0, "collected": [], "event": None, "finished": False},
-    }
+def start_recap() -> None:
+    set_scene(1)
+    st.session_state["recap_collected"] = []
 
 
-def accept_game_message(game: dict, message: object, level: dict) -> bool:
-    """검증된 진행 상태를 저장하고, 엔딩에서 이동을 요청한 경우 True를 반환한다."""
-    if not isinstance(message, dict) or message.get("run_id") != game["run_id"]:
-        return False
-    seq = message.get("seq")
-    progress = message.get("progress")
-    action = message.get("action")
-    if type(seq) is not int or seq <= game["progress"]["seq"] or not isinstance(progress, dict):
-        return False
-    if action not in ("save", "guide"):
-        return False
-    checkpoint = progress.get("checkpoint")
-    collected = progress.get("collected")
-    event = progress.get("event")
-    finished = progress.get("finished")
-    memory_ids = {item["id"] for item in level["memories"]}
-    if type(checkpoint) is not int or not 0 <= checkpoint < len(level["checkpoints"]):
-        return False
-    if not isinstance(collected, list) or any(
-        not isinstance(item, str) or item not in memory_ids for item in collected
-    ):
-        return False
-    if type(finished) is not bool or (event is not None and (event not in collected or finished)):
-        return False
-    if action == "guide" and not finished:
-        return False
-
-    # rerun마다 위젯에 남아 있는 마지막 응답도 한 번만 반영한다.
-    game["progress"] = {
-        "seq": seq,
-        "checkpoint": checkpoint,
-        "collected": list(dict.fromkeys(collected)),
-        "event": event,
-        "finished": finished,
-    }
-    return action == "guide"
-
-
-def show_game() -> bool:
-    if st.session_state["recap_game"].get("version") != GAME_VERSION:
-        start_game()
-    game = st.session_state["recap_game"]
-    level = load_level()
-    message = canvas_game(
-        level=level,
-        run_id=game["run_id"],
-        progress=game["progress"],
-        key=f"recap_canvas_{game['run_id']}",
-        default=None,
-    )
-    return accept_game_message(game, message, level)
-
-
-# 홈과 회고 게임 화면
-
-
-def render_class_group_photo() -> None:
-    # 단체사진 데이터를 화면에 직접 포함한다.
-    photo = b64encode(CLASS_GROUP_IMAGE.read_bytes()).decode("ascii")
-    st.html(
-        f'<img src="data:image/png;base64,{photo}" width="1699" height="926" '
-        'alt="사고뭉치반 픽셀아트 단체사진">'
-    )
+def collect_memory(event_id: str) -> None:
+    collected = st.session_state["recap_collected"]
+    if event_id not in collected:
+        collected.append(event_id)
 
 
 def render_home() -> None:
-    with st.container(key="home_title_screen", gap=None):
-        # 넓은 화면의 밤하늘에 겹치고, 좁은 화면에서는 이미지 위에 놓는다.
-        with st.container(key="home_title_content", gap="xxsmall"):
-            st.html(
-                """
-                <header class="home-title">
-                  <h1><span class="home-title-year">2026</span> 대학생활 회고</h1>
-                  <p>사고뭉치반과 보낸 첫 대학생활을 돌아보고, 다음 학기를 준비해요.</p>
-                </header>
-                """
-            )
-            with st.container(key="home_actions", horizontal=True, horizontal_alignment="center"):
-            # 버튼을 누른 실행에서만 게임을 초기화하고 해당 화면으로 이동한다.
-                if st.button("게임 시작", key="home_start", type="primary"):
-                    start_game()
-                    st.switch_page(PAGES["game"])
-                if st.button("둘러보기", key="home_skip", help="신입생 가이드로 이동"):
-                    st.switch_page(PAGES["guide"])
-        if CLASS_GROUP_IMAGE.is_file():
-            with st.container(key="home_title_photo"):
-                render_class_group_photo()
+    st.title("2026 대학생활 회고")
+    st.write("사고뭉치반과 보낸 첫 대학생활을 돌아보고, 다음 학기를 준비해요.")
+    with st.container(horizontal=True):
+        if st.button("추억 여행 시작", key="home_start", type="primary"):
+            start_recap()
+            st.switch_page(PAGES["recap"])
+        if st.button("둘러보기", key="home_skip"):
+            st.switch_page(PAGES["guide"])
+    if CLASS_GROUP_IMAGE.is_file():
+        st.image(image_data_url(CLASS_GROUP_IMAGE), width="stretch")
 
     st.subheader("바로가기")
-    st.write("게임을 건너뛰어도 아래 카드나 사이드바에서 모든 기능을 이용할 수 있어요.")
+    st.write("추억 여행을 건너뛰어도 아래 카드나 사이드바에서 모든 기능을 이용할 수 있어요.")
 
     shortcuts = (
         (
@@ -226,46 +123,97 @@ def render_home() -> None:
                     st.caption(description)
 
 
-def render_game() -> None:
-    st.title("2026 회고 게임")
-
-    st.caption(
-        "사고뭉치반의 한 해를 탐험하며 추억을 모아 보세요. "
-        "게임 화면을 클릭한 뒤 ← →로 이동하고 ↑로 점프합니다. "
-        "아이템 가까이에서 Enter로 확인하고 계속하세요. 스마트폰에서는 게임 아래 버튼을 사용하세요."
-    )
-
-    started = "recap_game" in st.session_state
-    if started and show_game():
-        st.switch_page(PAGES["guide"])
-
-    # 플레이 중에는 Canvas를 먼저 보여 주고, 보조 동작은 아래에 모은다.
-    with st.container(key="game_actions", horizontal=True, horizontal_alignment="center"):
-        if started:
-            st.button("다시 시작", key="game_restart", on_click=start_game)
-        else:
-            st.button(
-                "게임 시작", key="game_start", type="primary", on_click=start_game
-            )
-        if st.button("건너뛰기", key="game_skip"):
-            st.switch_page(PAGES["guide"])
-        st.page_link(PAGES["album"], label="사진첩")
-        st.page_link(PAGES["home"], label="홈")
-
-    with st.expander("추억 수집률과 엔딩"):
-        st.write(
-            "수집률은 전체 추억 중 모은 비율이에요. 마지막 지점에 도착하면 "
-            "모은 추억과 놓친 추억을 나누어 볼 수 있어요. 모두 모으지 않아도 엔딩을 볼 수 있습니다."
+def render_event_photo(event: dict, key: str) -> None:
+    photos = available_photos(event)
+    if not photos:
+        st.info("이미지 준비 중")
+        return
+    selected = 0
+    if len(photos) > 1:
+        selected = st.selectbox(
+            "이미지 선택", range(len(photos)),
+            format_func=lambda number: f"{number + 1} / {len(photos)}", key=key,
         )
+    path = asset_path(photos[selected])
+    if path is not None:
+        try:
+            with Image.open(path) as image:
+                image.verify()
+            st.image(image_data_url(path), width="stretch")
+            return
+        except (OSError, Image.DecompressionBombError):
+            pass
+    st.info("이 이미지를 불러올 수 없습니다.")
+
+
+def render_recap() -> None:
+    scenes = load_data("recap_scenes.json")
+    events = {event["id"]: event for event in load_events()}
+    memory_ids = [event_id for scene in scenes for event_id in scene["events"]]
+    if "recap_scene" not in st.session_state:
+        start_recap()
+    collected = st.session_state["recap_collected"]
+    number = st.session_state["recap_scene"]
+
+    st.title("2026 추억 여행")
+    st.write("화살표 버튼이나 슬라이더로 장면을 옮기고, 각 장면에서 추억을 모아 보세요.")
+    st.progress(len(collected) / len(memory_ids), text=f"추억 {len(collected)} / {len(memory_ids)}")
+
+    left, right = st.columns(2)
+    left.button("← 이전 장면", disabled=number == 1, on_click=set_scene, args=(number - 1,), width="stretch")
+    right.button("다음 장면 →", disabled=number == len(scenes), on_click=set_scene, args=(number + 1,), width="stretch")
+    # 페이지를 떠났다가 돌아와도 마지막 장면을 복원한다.
+    if "recap_slider" not in st.session_state:
+        st.session_state["recap_slider"] = number
+    st.slider("장면 이동", 1, len(scenes), key="recap_slider", on_change=sync_scene_from_slider)
+    scene = scenes[number - 1]
+    st.subheader(f"{number} / {len(scenes)} · {scene['title']}")
+    if background := asset_path(scene["background"]):
+        st.image(image_data_url(background), width="stretch")
+
+    for event_id in scene["events"]:
+        event = events[event_id]
+        item = event["item"]
+        with st.container(border=True):
+            if icon := asset_path(item["image"]):
+                st.image(image_data_url(icon), width=56)
+            if event_id in collected:
+                st.caption(event["date"])
+                st.markdown(f"**{event['title']}**")
+                if event["description"]:
+                    st.write(event["description"])
+                render_event_photo(event, f"recap_photo_{event_id}")
+            else:
+                st.button(
+                    f"{item['name']} 발견하기", key=f"collect_{event_id}",
+                    on_click=collect_memory, args=(event_id,),
+                )
+
+    if number == len(scenes):
+        st.subheader("2026년 추억 결산")
+        st.write(f"전체 {len(memory_ids)}개 중 {len(collected)}개를 모았어요. 이전 장면에서 놓친 추억도 다시 찾을 수 있어요.")
+        found, missed = st.columns(2)
+        with found, st.container(border=True):
+            st.markdown("**모은 추억**")
+            st.write("\n".join(f"- {events[event_id]['title']}" for event_id in memory_ids if event_id in collected) or "아직 없어요.")
+        with missed, st.container(border=True):
+            st.markdown("**놓친 추억**")
+            st.write("\n".join(f"- {events[event_id]['title']}" for event_id in memory_ids if event_id not in collected) or "모두 모았어요!")
+
+    with st.container(horizontal=True):
+        st.button("다시 시작", on_click=start_recap)
+        if st.button("신입생 가이드로 이동" if number == len(scenes) else "건너뛰기", key="recap_skip"):
+            st.switch_page(PAGES["guide"])
+    st.page_link(PAGES["album"], label="사진첩")
 
 
 # 사고뭉치반 소개와 사진첩
 
 
 def activity_card(key: str, activity: dict) -> None:
-    with st.container(key=f"activity_card_{key}"):
+    with st.container(border=True):
         if icon := asset_path(activity["icon"]):
-            st.html(f'<img src="{image_data_url(icon)}" width="42" alt="">')
+            st.image(image_data_url(icon), width=42)
         st.page_link(
             PAGES["album"],
             label=activity["title"],
@@ -279,19 +227,13 @@ def render_class_intro() -> None:
 
     st.title("사고뭉치반")
     if CLASS_GROUP_IMAGE.is_file():
-        with st.container(key="class_group_photo"):
-            render_class_group_photo()
-
-    st.html(
-        """
-        <header class="class-hero">
-          <p>예전 철학과 과방에는 <strong>‘사고뭉치’</strong>라는 방명록이 있었다고 해요.
-          그 이름이 지금 우리 반의 이름으로 이어졌어요.</p>
-          <p>사고뭉치반은 철학과 반이고, 반원의 절반 정도는 인문계열 신입생이에요.
-          함께 행복한 1년을 만들어가 보아요!</p>
-        </header>
-        """
-    )
+        st.image(image_data_url(CLASS_GROUP_IMAGE), width="stretch")
+    with st.container(border=True, key="class_intro_card"):
+        st.markdown(
+            "예전 철학과 과방에는 **사고뭉치라는 방명록**이 있었다고 해요. "
+            "그 이름이 지금 우리 반의 이름으로 이어졌어요."
+        )
+        st.write("사고뭉치반은 철학과 반이고, 반원의 절반 정도는 인문계열 신입생이에요. 함께 행복한 1년을 만들어가 보아요!")
 
     st.subheader("사고뭉치반은 이렇게 놀아요")
     with st.container(key="class_activities"):
@@ -303,21 +245,14 @@ def render_class_intro() -> None:
     st.subheader("밴드 소모임")
     activity_card("band", activities["band"])
 
-    st.html(
-        """
-        <div class="class-welcome">
-          <h2>사고뭉치가 된 것을 축하합니다!</h2>
-          <p>사고할 준비, 되었나요?</p>
-        </div>
-        """
-    )
+    st.success("**사고뭉치가 된 것을 축하합니다!**\n\n사고할 준비, 되었나요?")
 
 
 def render_album() -> None:
     st.title("사고뭉치반 타임라인과 사진첩")
     st.write("사고뭉치반의 2026년을 돌아보세요. 월을 고르거나 행사 이름을 검색하면 기록을 좁힐 수 있어요.")
     st.page_link(PAGES["class_intro"], label="사고뭉치반 소개")
-    st.page_link(PAGES["game"], label="회고 게임 열기")
+    st.page_link(PAGES["recap"], label="추억 여행 열기")
 
     events = load_events()
     activity = load_data("class_activities.json").get(st.query_params.get("activity"))
@@ -358,7 +293,7 @@ def render_album() -> None:
                 if event["description"]:
                     st.write(event["description"])
                 if "item" in event:
-                    st.caption(f"게임 속 추억 아이템 · {event['item']['name']}")
+                    st.caption(f"추억 여행 아이템 · {event['item']['name']}")
 
     with album:
         st.caption("보고 싶은 행사를 고르세요. 이미지가 여러 장이면 아래에서 다른 이미지로 바꿀 수 있어요.")
@@ -371,26 +306,7 @@ def render_album() -> None:
         event = options[selected]
         st.subheader(event["title"])
         st.caption(event["date"])
-        photos = available_photos(event)
-        if not photos:
-            st.html('<div class="campus-photo-placeholder">이미지 준비 중</div>')
-        else:
-            photo_number = st.selectbox(
-                "이미지 선택", range(1, len(photos) + 1),
-                format_func=lambda number: f"{number} / {len(photos)}",
-                key=f"album_photo_{selected}",
-            ) if len(photos) > 1 else 1
-            image_path = asset_path(photos[photo_number - 1])
-            try:
-                if image_path is None:
-                    raise FileNotFoundError
-                # 깨진 이미지도 해당 사진의 안내 메시지로 처리한다.
-                with Image.open(image_path) as image:
-                    image.verify()
-                with st.container(key="album_image"):
-                    st.html(f'<img src="{image_data_url(image_path)}" alt="">')
-            except (OSError, Image.DecompressionBombError):
-                st.info("이 이미지를 불러올 수 없습니다.")
+        render_event_photo(event, f"album_photo_{selected}")
 
 
 # 2027년 계획과 JSON 내보내기·복원
@@ -941,7 +857,7 @@ if __name__ == "__main__":
     # 한 파일의 화면 함수들을 메뉴에 묶어 기존 페이지 주소를 유지한다.
     PAGES = {
         "home": st.Page(render_home, title="홈", default=True),
-        "game": st.Page(render_game, title="2026 회고 게임", url_path="game"),
+        "recap": st.Page(render_recap, title="2026 추억 여행", url_path="game"),
         "class_intro": st.Page(render_class_intro, title="사고뭉치반 소개", url_path="class_intro"),
         "album": st.Page(render_album, title="타임라인과 사진첩", url_path="album"),
         "plans": st.Page(render_plans, title="2027년 계획", url_path="plans"),
@@ -949,8 +865,7 @@ if __name__ == "__main__":
         "notices": st.Page(render_notices, title="인문대학 공지사항", url_path="notices"),
     }
     current_page = st.navigation({
-        "대학생활 회고": [PAGES[key] for key in ("home", "game", "class_intro", "album")],
+        "대학생활 회고": [PAGES[key] for key in ("home", "recap", "class_intro", "album")],
         "계획과 안내": [PAGES[key] for key in ("plans", "guide", "notices")],
     })
-    st.html(ASSETS / "style.css")
     current_page.run()

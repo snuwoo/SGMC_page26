@@ -1,0 +1,58 @@
+[
+  {
+    "title": "새터",
+    "background": "backgrounds/orientation.png",
+    "events": [
+      "orientation"
+    ]
+  },
+  {
+    "title": "첫 반방",
+    "background": "backgrounds/classroom.png",
+    "events": [
+      "classroom"
+    ]
+  },
+  {
+    "title": "교복데이 · 축제 폐막제",
+    "background": "backgrounds/spring_festival.png",
+    "events": [
+      "uniform-day",
+      "festival-closing"
+    ]
+  },
+  {
+    "title": "총엠",
+    "background": "backgrounds/group_mt.png",
+    "events": [
+      "group-mt"
+    ]
+  },
+  {
+    "title": "뻔엠",
+    "background": "backgrounds/freshman_mt.png",
+    "events": [
+      "freshman-mt"
+    ]
+  },
+  {
+    "title": "실존의 굉음 공연",
+    "background": "backgrounds/concert.png",
+    "events": [
+      "concert"
+    ]
+  },
+  {
+    "title": "마니또 · 학교 축제",
+    "background": "backgrounds/autumn_festival.png",
+    "events": [
+      "secret-friend",
+      "school-festival"
+    ]
+  },
+  {
+    "title": "12월 · 엔딩",
+    "background": "backgrounds/winter.png",
+    "events": []
+  }
+]

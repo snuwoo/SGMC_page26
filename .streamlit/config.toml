@@ -7,6 +7,3 @@ textColor = "#25203B"
 
 [browser]
 gatherUsageStats = false
-
-[server]
-enableStaticServing = true
