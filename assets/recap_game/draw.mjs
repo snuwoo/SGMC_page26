@@ -9,7 +9,7 @@ export function createRenderer(canvas, level) {
   ];
   for (const path of new Set(paths.filter(Boolean))) {
     const image = new Image();
-    image.src = `/app/static/recap_game/${path}`;
+    image.src = path;
     images.set(path, image);
   }
 

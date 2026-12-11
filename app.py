@@ -1,4 +1,5 @@
 import json
+from mimetypes import guess_type
 from base64 import b64encode
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -49,6 +50,18 @@ def asset_path(relative: str | None) -> Path | None:
     return path if path.is_file() else None
 
 
+@st.cache_data
+def image_data_url(path: Path) -> str:
+    mime = guess_type(path.name)[0]
+    data = b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{data}"
+
+
+def game_image(relative: str | None) -> str | None:
+    path = asset_path(relative)
+    return image_data_url(path) if path else None
+
+
 def available_photos(event: dict) -> list[str]:
     """화면에 표시할 이미지 경로만 반환하고 출처는 행사 데이터에 둔다."""
     photos = []
@@ -70,20 +83,19 @@ def load_level() -> dict:
         memories.append({
             "id": event["id"], "x": placement["x"], "y": placement["y"],
             "date": event["date"], "title": event["title"],
-            "description": event["description"], "photos": available_photos(event),
+            "description": event["description"], "photos": [game_image(photo) for photo in available_photos(event)],
             "item": {
                 **item,
-                "image": item["image"] if asset_path(item["image"]) else None,
+                "image": game_image(item["image"]),
             },
         })
     level["memories"] = memories
     level["sprites"] = {
-        slot: relative if asset_path(relative) else None
+        slot: game_image(relative)
         for slot, relative in level["sprites"].items()
     }
     for stage in level["seasons"]:
-        if not asset_path(stage["background"]):
-            stage["background"] = None
+        stage["background"] = game_image(stage["background"])
     return level
 
 
@@ -253,7 +265,7 @@ def render_game() -> None:
 def activity_card(key: str, activity: dict) -> None:
     with st.container(key=f"activity_card_{key}"):
         if icon := asset_path(activity["icon"]):
-            st.image(f"/app/static/recap_game/{icon.relative_to(GAME_IMAGE_DIR).as_posix()}", width=42)
+            st.html(f'<img src="{image_data_url(icon)}" width="42" alt="">')
         st.page_link(
             PAGES["album"],
             label=activity["title"],
@@ -376,7 +388,7 @@ def render_album() -> None:
                 with Image.open(image_path) as image:
                     image.verify()
                 with st.container(key="album_image"):
-                    st.image(f"/app/static/recap_game/{image_path.relative_to(GAME_IMAGE_DIR).as_posix()}", width="stretch")
+                    st.html(f'<img src="{image_data_url(image_path)}" alt="">')
             except (OSError, Image.DecompressionBombError):
                 st.info("이 이미지를 불러올 수 없습니다.")
 
