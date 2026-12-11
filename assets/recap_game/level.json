@@ -88,80 +88,64 @@
       "name": "새터",
       "start": 0,
       "sky": "#f7dcea",
-      "hill": "#cf9eb5",
       "land": "#9c657a",
       "trim": "#ffc4d1",
-      "light": "#ffedb3",
       "background": "backgrounds/orientation.png"
     },
     {
       "name": "첫 반방",
       "start": 700,
       "sky": "#e6ddf4",
-      "hill": "#aa9ac2",
       "land": "#73678c",
       "trim": "#cdb7f2",
-      "light": "#fff3c0",
       "background": "backgrounds/classroom.png"
     },
     {
       "name": "교복데이 · 축제 폐막제",
       "start": 1400,
       "sky": "#d8e9fa",
-      "hill": "#9fb9ad",
       "land": "#637e65",
       "trim": "#bceb9b",
-      "light": "#ffefa5",
       "background": "backgrounds/spring_festival.png"
     },
     {
       "name": "총엠",
       "start": 2100,
       "sky": "#ffe2cf",
-      "hill": "#da9b92",
       "land": "#94667e",
       "trim": "#ffc692",
-      "light": "#fff5ad",
       "background": "backgrounds/group_mt.png"
     },
     {
       "name": "뻔엠",
       "start": 2800,
       "sky": "#d4ebdc",
-      "hill": "#91bfa4",
       "land": "#517b68",
       "trim": "#bce8a3",
-      "light": "#fff1b0",
       "background": "backgrounds/freshman_mt.png"
     },
     {
       "name": "실존의 굉음 공연",
       "start": 3500,
       "sky": "#e7d8f2",
-      "hill": "#af9bc7",
       "land": "#6d567f",
       "trim": "#ffafc4",
-      "light": "#ffea9d",
       "background": "backgrounds/concert.png"
     },
     {
       "name": "마니또 · 학교 축제",
       "start": 4200,
       "sky": "#f7d5aa",
-      "hill": "#d99587",
       "land": "#895762",
       "trim": "#f2aa61",
-      "light": "#fff0a0",
       "background": "backgrounds/autumn_festival.png"
     },
     {
       "name": "12월 · 엔딩",
       "start": 4900,
       "sky": "#d1dff5",
-      "hill": "#a0abd4",
       "land": "#62678a",
       "trim": "#edf7ff",
-      "light": "#f7f9ff",
       "background": "backgrounds/winter.png"
     }
   ],

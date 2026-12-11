@@ -35,7 +35,7 @@ export function createRenderer(canvas, level) {
 
   function backdrop(path, width, height) {
     const image = images.get(path);
-    if (!image?.complete || !image.naturalWidth) return false;
+    if (!image?.complete || !image.naturalWidth) return;
     // 좁은 화면에서는 가운데를 잘라 원본 비율을 유지한다.
     const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
     const sourceWidth = width / scale;
@@ -43,7 +43,6 @@ export function createRenderer(canvas, level) {
     ctx.drawImage(image,
       (image.naturalWidth - sourceWidth) / 2, (image.naturalHeight - sourceHeight) / 2,
       sourceWidth, sourceHeight, 0, 0, width, height);
-    return true;
   }
 
   return function draw(engine, collected) {
