@@ -1,7 +1,7 @@
 import json
 from mimetypes import guess_type
 from base64 import b64encode
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Lock
@@ -172,11 +172,11 @@ def show_game() -> bool:
 
 
 def render_class_group_photo() -> None:
-    # ?? ???? ?? ??? ?? ?? ????? ????.
+    # 단체사진 데이터를 화면에 직접 포함한다.
     photo = b64encode(CLASS_GROUP_IMAGE.read_bytes()).decode("ascii")
     st.html(
         f'<img src="data:image/png;base64,{photo}" width="1699" height="926" '
-        'alt="????? ???? ????">'
+        'alt="사고뭉치반 픽셀아트 단체사진">'
     )
 
 
@@ -647,25 +647,17 @@ KST = timezone(timedelta(hours=9))
 
 
 @dataclass(frozen=True)
-class Notice:
-    category: str | None
-    title: str
-    published: date | None
-    views: int | None
-    url: str
-
-
-@dataclass(frozen=True)
 class Snapshot:
-    notices: tuple[Notice, ...]
+    notices: tuple[dict, ...]
     collected_at: datetime | None
     pages: int
     skipped_rows: int = 0
     error: str | None = None
 
 
-def parse_notices(html: bytes) -> tuple[list[Notice], int]:
+def parse_notices(html: bytes) -> tuple[list[dict], int]:
     """원본 목록 표에서 제목 링크와 데스크톱용 메타데이터 열을 읽는다."""
+    # 응답 HTML을 BeautifulSoup 객체로 만들고 공지 목록 표를 찾는다.
     soup = BeautifulSoup(html, "html.parser")
     table = soup.select_one("table.table-rows")
     if table is None:
@@ -676,6 +668,7 @@ def parse_notices(html: bytes) -> tuple[list[Notice], int]:
 
     notices = []
     skipped = 0
+    # 표의 행을 하나씩 돌며 td 태그의 값과 제목 링크를 읽는다.
     for row in table.select("tbody tr"):
         cells = row.find_all("td", recursive=False)
         link = row.select_one("td.title a[href]")
@@ -700,15 +693,14 @@ def parse_notices(html: bytes) -> tuple[list[Notice], int]:
         except ValueError:
             published = None
         count = cells[4].get_text(strip=True).replace(",", "")
-        notices.append(
-            Notice(
-                category=cells[1].get_text(strip=True) or None,
-                title=link.get_text(" ", strip=True),
-                published=published,
-                views=int(count) if count.isascii() and count.isdecimal() else None,
-                url=f"{NOTICE_URL}?md=v&bbsidx={post_id}",
-            )
-        )
+        # 공지 한 건을 딕셔너리로 만들어 목록에 추가한다.
+        notices.append({
+            "category": cells[1].get_text(strip=True) or None,
+            "title": link.get_text(" ", strip=True),
+            "published": published,
+            "views": int(count) if count.isascii() and count.isdecimal() else None,
+            "url": f"{NOTICE_URL}?md=v&bbsidx={post_id}",
+        })
     if not notices:
         raise ValueError("원본 공지 표에서 읽을 수 있는 게시물을 찾지 못했습니다.")
     return notices, skipped
@@ -716,7 +708,7 @@ def parse_notices(html: bytes) -> tuple[list[Notice], int]:
 
 def collect_notices() -> Snapshot:
     # Requests로 목록을 받아 페이지 사이에 쉬고, 오류가 나면 추가 요청을 중단한다.
-    notices: dict[str, Notice] = {}
+    notices: dict[str, dict] = {}
     pages = skipped = 0
     error = None
     with requests.Session() as session:
@@ -724,6 +716,7 @@ def collect_notices() -> Snapshot:
             if page > 1:
                 sleep(0.75)
             try:
+                # Requests로 공지 목록의 HTML을 요청한다.
                 response = session.get(
                     NOTICE_URL, params={"page": page}, timeout=(4, 8)
                 )
@@ -740,7 +733,7 @@ def collect_notices() -> Snapshot:
                 break
             for notice in rows:
                 # 상단 고정 공지가 반복되어도 게시물 번호별로 한 건만 보관한다.
-                notices.setdefault(notice.url, notice)
+                notices.setdefault(notice["url"], notice)
             pages += 1
             skipped += dropped
     return Snapshot(
@@ -778,7 +771,6 @@ class NoticeCache:
 
 
 RESULTS_PER_SCREEN = 8
-BOOKMARKS_KEY = "humanities_notice_bookmarks"
 PAGE_KEY = "humanities_notice_result_page"
 
 
@@ -787,23 +779,14 @@ def get_notice_cache() -> NoticeCache:
     return NoticeCache()
 
 
-def toggle_bookmark(url: str) -> None:
-    bookmarks = st.session_state.setdefault(BOOKMARKS_KEY, set())
-    if url in bookmarks:
-        bookmarks.remove(url)
-    else:
-        bookmarks.add(url)
-    if st.session_state.get("notice_bookmarks_only"):
-        reset_result_page()
-
-
 def reset_result_page() -> None:
     st.session_state[PAGE_KEY] = 1
 
 
-def notices_to_frame(notices: tuple[Notice, ...]) -> pd.DataFrame:
+def notices_to_frame(notices: tuple[dict, ...]) -> pd.DataFrame:
     """수집한 공지를 표로 바꾸고 날짜·조회수를 정렬할 수 있게 변환한다."""
-    frame = pd.DataFrame(asdict(notice) for notice in notices)
+    # 공지 딕셔너리 목록을 DataFrame으로 바꿔 검색과 정렬에 사용한다.
+    frame = pd.DataFrame(notices)
     frame["category"] = frame["category"].fillna("분류 미표기")
     frame["published"] = pd.to_datetime(frame["published"], errors="coerce")
     # Int64는 숫자가 없는 행도 유지할 수 있는 Pandas 정수 자료형이다.
@@ -813,15 +796,13 @@ def notices_to_frame(notices: tuple[Notice, ...]) -> pd.DataFrame:
 
 def filter_notices(
     notices: pd.DataFrame, keyword: str, category: str | None,
-    sort: str, saved_only: bool, bookmarks: set[str],
+    sort: str,
 ) -> pd.DataFrame:
     """사용자가 고른 조건으로 표의 행을 걸러서 정렬한다."""
     matches_title = notices["title"].str.contains(keyword.strip(), case=False, regex=False)
     results = notices[matches_title]
     if category is not None:
         results = results[results["category"] == category]
-    if saved_only:
-        results = results[results["url"].isin(bookmarks)]
     sort_fields = ["published", "views"] if sort == "최신순" else ["views", "published"]
     return results.sort_values(sort_fields, ascending=False, na_position="last")
 
@@ -892,7 +873,6 @@ def render_notices() -> None:
         st.caption(f"제목이나 원문 링크를 확인할 수 없는 행 {snapshot.skipped_rows}개를 제외했습니다.")
 
     notices = notices_to_frame(snapshot.notices)
-    bookmarks = st.session_state.setdefault(BOOKMARKS_KEY, set())
 
     with st.container(key="notice_filters"):
         keyword = st.text_input(
@@ -904,15 +884,11 @@ def render_notices() -> None:
             on_change=reset_result_page,
         )
         sort = st.selectbox("정렬", ["최신순", "조회수순"], on_change=reset_result_page)
-        saved_only = st.checkbox(
-            "북마크만 보기", key="notice_bookmarks_only", on_change=reset_result_page
-        )
     st.caption(
-        "제목이나 게시판의 원본 분류로 찾고, 최신순 또는 조회수순으로 볼 수 있어요. "
-        "관심 글은 북마크로 모아 보세요. 북마크는 현재 탭의 세션에 저장됩니다."
+        "제목이나 게시판의 원본 분류로 찾고, 최신순 또는 조회수순으로 볼 수 있어요."
     )
 
-    results = filter_notices(notices, keyword, category, sort, saved_only, bookmarks)
+    results = filter_notices(notices, keyword, category, sort)
 
     st.subheader(f"검색 결과 {len(results):,}건")
     if results.empty:
@@ -928,7 +904,7 @@ def render_notices() -> None:
     )
     st.caption(
         "첨부파일과 자세한 내용은 각 공지의 ‘원문 열기’에서 확인하세요. "
-        "CSV에는 검색·분류·북마크 조건에 맞는 공지가 모두 담깁니다."
+        "CSV에는 검색·분류 조건에 맞는 공지가 모두 담깁니다."
     )
 
     with st.expander("검색 결과 통계"):
@@ -951,13 +927,6 @@ def render_notices() -> None:
             st.caption(f"{notice.category} · 작성일 {published} · 조회수 {views}")
             st.text(notice.title)
             st.link_button("원문 열기", notice.url, width="stretch")
-            st.button(
-                "북마크 해제" if notice.url in bookmarks else "북마크 추가",
-                key=f"bookmark_{notice.url}",
-                on_click=toggle_bookmark,
-                args=(notice.url,),
-                width="stretch",
-            )
 
 
 # 앱 시작과 사이드바 메뉴

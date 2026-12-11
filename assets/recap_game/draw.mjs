@@ -4,7 +4,7 @@ export function createRenderer(canvas, level) {
   const ctx = canvas.getContext("2d");
   const images = new Map();
   const paths = [
-    level.sprites.player, level.sprites.memory, ...level.seasons.map((stage) => stage.background),
+    level.sprites.player, ...level.seasons.map((stage) => stage.background),
     ...level.memories.map((memory) => memory.item.image),
   ];
   for (const path of new Set(paths.filter(Boolean))) {
@@ -53,18 +53,8 @@ export function createRenderer(canvas, level) {
     const camera = cameraX(player.x, width, level.width);
     const season = level.seasons[engine.seasonIndex()];
     rect(season.sky, 0, 0, width, height);
-    if (!backdrop(season.background, width, height)) {
-      rect(season.light, width - 55, 17, 21, 21);
-      // 작은 사각형을 계단처럼 쌓아 계절별 픽셀 풍경을 그린다.
-      for (let x = -(Math.floor(camera / 4) % 64) - 64; x < width; x += 64) {
-        rect("#ffffff80", x + 12, 34, 23, 5);
-        rect("#ffffff80", x + 18, 30, 10, 4);
-        rect(season.hill, x, 111, 64, height - 111);
-        rect(season.hill, x + 8, 101, 48, 10);
-        rect(season.hill, x + 16, 92, 32, 9);
-        rect(season.hill, x + 24, 84, 16, 8);
-      }
-    }
+    // 이미지가 준비되기 전에는 위에서 칠한 단색 배경을 사용한다.
+    backdrop(season.background, width, height);
     for (const [left, right, y = level.floor] of level.ground) {
       if (right < camera || left > camera + width) continue;
       rect(season.land, left - camera, y, right - left, height - y);
@@ -86,7 +76,7 @@ export function createRenderer(canvas, level) {
     for (const item of level.memories) {
       if (collected.has(item.id)) continue;
       const x = item.x - camera;
-      if (sprite(item.item.image || level.sprites.memory, x - 7, item.y - 7, 14, 14)) continue;
+      if (sprite(item.item.image, x - 7, item.y - 7, 14, 14)) continue;
       rect("#8b4b49", x - 5, item.y - 5, 10, 10);
       rect(item.item.color, x - 4, item.y - 6, 8, 12);
       rect(item.item.color, x - 6, item.y - 3, 12, 6);

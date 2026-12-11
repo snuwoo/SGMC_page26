@@ -3,7 +3,7 @@
   "floor": 132,
   "finish": 5540,
   "move_speed": 90,
-  "sprites": {"player": "sprites/player.png", "memory": null},
+  "sprites": {"player": "sprites/player.png"},
   "ground": [
     [0, 218, 132],
     [218, 302, 116],
