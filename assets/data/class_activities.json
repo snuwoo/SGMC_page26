@@ -1,0 +1,45 @@
+{
+  "parties": {
+    "title": "개강·종강 파티",
+    "description": "학기의 시작과 끝에는 함께 모여 반가운 인사를 나눠요.",
+    "icon": "items/festival-closing.png",
+    "events": [
+      "semester-opening",
+      "closing-meeting"
+    ]
+  },
+  "retreats": {
+    "title": "총엠과 뻔엠",
+    "description": "모두 가는 총MT, 동기들끼리 가는 뻔MT! 함께 추억을 만들어요.",
+    "icon": "items/group-mt.png",
+    "events": [
+      "group-mt",
+      "freshman-mt"
+    ]
+  },
+  "snacks": {
+    "title": "시험기간 간식행사",
+    "description": "시험공부 중 잠깐 숨 돌릴 수 있도록 간식행사를 열어요.",
+    "icon": "items/freshman-mt.png",
+    "events": [
+      "midterm"
+    ]
+  },
+  "planned": {
+    "title": "우리가 만드는 행사",
+    "description": "만우절 교복데이부터 마니또까지, 재미있는 일을 직접 기획하고 진행해요.",
+    "icon": "items/uniform-day.png",
+    "events": [
+      "uniform-day",
+      "secret-friend"
+    ]
+  },
+  "band": {
+    "title": "실존의 굉음",
+    "description": "철학과 반에 밴드 소모임도 있어요. 이름은 실존의 굉음! 한 해의 기록에 공연도 남아 있어요.",
+    "icon": "items/concert.png",
+    "events": [
+      "concert"
+    ]
+  }
+}

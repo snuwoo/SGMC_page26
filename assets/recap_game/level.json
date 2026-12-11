@@ -1,0 +1,179 @@
+{
+  "width": 5600,
+  "floor": 132,
+  "finish": 5540,
+  "move_speed": 90,
+  "sprites": {"player": "sprites/player.png", "memory": null},
+  "ground": [
+    [0, 218, 132],
+    [218, 302, 116],
+    [302, 700, 132],
+
+    [700, 920, 132],
+    [942, 1070, 132],
+    [1070, 1118, 116],
+    [1118, 1175, 99],
+    [1175, 1235, 116],
+    [1235, 1400, 132],
+
+    [1400, 1652, 132],
+    [1652, 1732, 117],
+    [1732, 1870, 132],
+    [1899, 2100, 132],
+
+    [2100, 2350, 132],
+    [2350, 2410, 115],
+    [2441, 2507, 114],
+    [2507, 2577, 96],
+    [2577, 2640, 114],
+    [2640, 2800, 132],
+
+    [2800, 3020, 132],
+    [3020, 3074, 116],
+    [3074, 3127, 100],
+    [3127, 3190, 116],
+    [3190, 3261, 132],
+    [3293, 3500, 132],
+
+    [3500, 3658, 132],
+    [3686, 4200, 132],
+
+    [4200, 4370, 132],
+    [4370, 4424, 115],
+    [4456, 4520, 107],
+    [4520, 4600, 91],
+    [4600, 4680, 109],
+    [4680, 4775, 132],
+    [4810, 4900, 132],
+
+    [4900, 5098, 132],
+    [5098, 5175, 112],
+    [5210, 5300, 100],
+    [5300, 5370, 117],
+    [5370, 5600, 132]
+  ],
+  "platforms": [
+    {"x": 1940, "y": 112, "width": 70, "height": 6},
+    {"x": 3815, "y": 112, "width": 64, "height": 6},
+    {"x": 3900, "y": 94, "width": 60, "height": 6}
+  ],
+  "checkpoints": [
+    {"x": 28, "y": 132},
+    {"x": 724, "y": 132},
+    {"x": 885, "y": 132},
+    {"x": 962, "y": 132},
+    {"x": 1424, "y": 132},
+    {"x": 1835, "y": 132},
+    {"x": 1919, "y": 132},
+    {"x": 2124, "y": 132},
+    {"x": 2375, "y": 115},
+    {"x": 2461, "y": 114},
+    {"x": 2824, "y": 132},
+    {"x": 3226, "y": 132},
+    {"x": 3313, "y": 132},
+    {"x": 3524, "y": 132},
+    {"x": 3623, "y": 132},
+    {"x": 3706, "y": 132},
+    {"x": 4224, "y": 132},
+    {"x": 4389, "y": 115},
+    {"x": 4476, "y": 107},
+    {"x": 4740, "y": 132},
+    {"x": 4830, "y": 132},
+    {"x": 4924, "y": 132},
+    {"x": 5140, "y": 112},
+    {"x": 5230, "y": 100}
+  ],
+  "seasons": [
+    {
+      "name": "새터",
+      "start": 0,
+      "sky": "#f7dcea",
+      "hill": "#cf9eb5",
+      "land": "#9c657a",
+      "trim": "#ffc4d1",
+      "light": "#ffedb3",
+      "background": "backgrounds/orientation.png"
+    },
+    {
+      "name": "첫 반방",
+      "start": 700,
+      "sky": "#e6ddf4",
+      "hill": "#aa9ac2",
+      "land": "#73678c",
+      "trim": "#cdb7f2",
+      "light": "#fff3c0",
+      "background": "backgrounds/classroom.png"
+    },
+    {
+      "name": "교복데이 · 축제 폐막제",
+      "start": 1400,
+      "sky": "#d8e9fa",
+      "hill": "#9fb9ad",
+      "land": "#637e65",
+      "trim": "#bceb9b",
+      "light": "#ffefa5",
+      "background": "backgrounds/spring_festival.png"
+    },
+    {
+      "name": "총엠",
+      "start": 2100,
+      "sky": "#ffe2cf",
+      "hill": "#da9b92",
+      "land": "#94667e",
+      "trim": "#ffc692",
+      "light": "#fff5ad",
+      "background": "backgrounds/group_mt.png"
+    },
+    {
+      "name": "뻔엠",
+      "start": 2800,
+      "sky": "#d4ebdc",
+      "hill": "#91bfa4",
+      "land": "#517b68",
+      "trim": "#bce8a3",
+      "light": "#fff1b0",
+      "background": "backgrounds/freshman_mt.png"
+    },
+    {
+      "name": "실존의 굉음 공연",
+      "start": 3500,
+      "sky": "#e7d8f2",
+      "hill": "#af9bc7",
+      "land": "#6d567f",
+      "trim": "#ffafc4",
+      "light": "#ffea9d",
+      "background": "backgrounds/concert.png"
+    },
+    {
+      "name": "마니또 · 학교 축제",
+      "start": 4200,
+      "sky": "#f7d5aa",
+      "hill": "#d99587",
+      "land": "#895762",
+      "trim": "#f2aa61",
+      "light": "#fff0a0",
+      "background": "backgrounds/autumn_festival.png"
+    },
+    {
+      "name": "12월 · 엔딩",
+      "start": 4900,
+      "sky": "#d1dff5",
+      "hill": "#a0abd4",
+      "land": "#62678a",
+      "trim": "#edf7ff",
+      "light": "#f7f9ff",
+      "background": "backgrounds/winter.png"
+    }
+  ],
+  "memories": [
+    {"event_id": "orientation", "x": 264, "y": 103},
+    {"event_id": "classroom", "x": 1145, "y": 86},
+    {"event_id": "uniform-day", "x": 1530, "y": 119},
+    {"event_id": "festival-closing", "x": 1970, "y": 99},
+    {"event_id": "group-mt", "x": 2543, "y": 83},
+    {"event_id": "freshman-mt", "x": 3104, "y": 87},
+    {"event_id": "concert", "x": 3934, "y": 81},
+    {"event_id": "secret-friend", "x": 4559, "y": 78},
+    {"event_id": "school-festival", "x": 4850, "y": 119}
+  ]
+}

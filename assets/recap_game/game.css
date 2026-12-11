@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #25203b;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+
+.game-shell {
+  max-width: 53rem;
+  margin-inline: auto;
+  padding: clamp(.55rem, 2vw, 1rem);
+  border: 2px solid #40325e;
+  background: #f2ecfa;
+}
+
+.status, .status label {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+
+.status {
+  justify-content: space-between;
+  margin-bottom: .55rem;
+  font-weight: 700;
+}
+
+progress { width: clamp(3.5rem, 13vw, 7rem); accent-color: #6541a1; }
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  background: #d8e9fa;
+  border: 2px solid #40325e;
+}
+
+p { margin: .65rem 0; overflow-wrap: anywhere; }
+h2 { margin: .35rem 0; font-size: 1.25rem; }
+#hint { min-height: 1.5em; font-size: .9rem; }
+
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .4rem;
+}
+
+button {
+  min-height: 2.75rem;
+  min-width: 0;
+  padding: .35rem;
+  border: 2px solid #40325e;
+  background: #fffdf7;
+  color: #25203b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.buttons button { touch-action: none; user-select: none; }
+button:active, button[data-active="true"] { background: #d9c5f2; }
+button:focus-visible, canvas:focus-visible { outline: 3px solid #7d4aba; outline-offset: 2px; }
+#interact[data-near="true"], #continue, #guide { background: #e4f3b5; }
+.recap button { width: 100%; }
+
+.photo-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 4.5rem;
+  margin-bottom: .6rem;
+  background: #fffaf3;
+  border: 2px dashed #b08eba;
+}
+
+.photo-frame img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 20rem;
+  object-fit: contain;
+}
+
+.photo-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: .35rem;
+  align-items: center;
+  margin-bottom: .6rem;
+}
+
+.ending-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .55rem;
+  margin: .55rem 0;
+}
+
+.ending-lists section {
+  min-width: 0;
+  padding: .55rem;
+  background: #fffaf3;
+  border: 2px solid #d4b7df;
+  overflow-wrap: anywhere;
+}
+
+.ending-lists h3 { margin: 0; font-size: 1rem; }
+.ending-lists ul { margin: .4rem 0; padding-left: 1.3rem; }
