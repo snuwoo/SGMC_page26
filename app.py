@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 DATA_DIR = ASSETS / "data"
 GAME_DIR = ASSETS / "recap_game"
+GAME_IMAGE_DIR = ROOT / "static" / "recap_game"
 CLASS_GROUP_IMAGE = ASSETS / "class_group.png"
 
 
@@ -40,8 +41,8 @@ def asset_path(relative: str | None) -> Path | None:
     """게임 폴더 안의 실제 이미지 파일만 제공한다."""
     if not relative:
         return None
-    path = (GAME_DIR / relative).resolve()
-    if not path.is_relative_to(GAME_DIR) or path.suffix.lower() not in {
+    path = (GAME_IMAGE_DIR / relative).resolve()
+    if not path.is_relative_to(GAME_IMAGE_DIR) or path.suffix.lower() not in {
         ".png", ".jpg", ".jpeg", ".webp"
     }:
         return None
@@ -252,7 +253,7 @@ def render_game() -> None:
 def activity_card(key: str, activity: dict) -> None:
     with st.container(key=f"activity_card_{key}"):
         if icon := asset_path(activity["icon"]):
-            st.image(str(icon), width=42)
+            st.image(f"/app/static/recap_game/{icon.relative_to(GAME_IMAGE_DIR).as_posix()}", width=42)
         st.page_link(
             PAGES["album"],
             label=activity["title"],
@@ -375,7 +376,7 @@ def render_album() -> None:
                 with Image.open(image_path) as image:
                     image.verify()
                 with st.container(key="album_image"):
-                    st.image(str(image_path), width="stretch")
+                    st.image(f"/app/static/recap_game/{image_path.relative_to(GAME_IMAGE_DIR).as_posix()}", width="stretch")
             except (OSError, Image.DecompressionBombError):
                 st.info("이 이미지를 불러올 수 없습니다.")
 

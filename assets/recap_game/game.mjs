@@ -66,7 +66,7 @@ function showPhoto() {
     if (frame.contains(image)) frame.textContent = "이미지를 불러올 수 없습니다.";
   });
   frame.replaceChildren(image);
-  image.src = new URL(photo, import.meta.url).href;
+  image.src = `/app/static/recap_game/${photo}`;
 }
 
 function changePhoto(offset) {
