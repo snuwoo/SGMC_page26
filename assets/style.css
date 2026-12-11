@@ -14,6 +14,18 @@
     border: 2px solid #40325e;
 }
 
+/* 사진 비율(1699:926)로 화면 높이를 배너 너비로 환산한다. */
+.st-key-home_title_screen:has(.st-key-home_title_photo) {
+    max-width: calc(max(9rem, 100svh - 17rem) * (1699 / 926));
+    margin-inline: auto;
+}
+
+@media (min-width: 64rem) and (min-height: 42rem) {
+    .st-key-home_title_screen:has(.st-key-home_title_photo) {
+        max-width: calc((100svh - 8rem) * (1699 / 926));
+    }
+}
+
 .st-key-home_title_content {
     padding: 1rem .8rem 1.2rem;
     color: #fff4de;
@@ -77,10 +89,11 @@
     max-width: 100%;
     height: auto;
     object-fit: contain;
+    border-radius: 0;
 }
 
 /* 넓은 화면에서는 얼굴보다 위에 있는 밤하늘에만 제목과 버튼을 배치한다. */
-@container (min-width: 54rem) {
+@container (min-width: 58rem) {
     .st-key-home_title_screen:has(.st-key-home_title_photo) .st-key-home_title_content {
         position: absolute;
         inset: 0 0 auto;
