@@ -1,4 +1,5 @@
 import json
+from base64 import b64encode
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -157,6 +158,15 @@ def show_game() -> bool:
 # 홈과 회고 게임 화면
 
 
+def render_class_group_photo() -> None:
+    # ?? ???? ?? ??? ?? ?? ????? ????.
+    photo = b64encode(CLASS_GROUP_IMAGE.read_bytes()).decode("ascii")
+    st.html(
+        f'<img src="data:image/png;base64,{photo}" width="1699" height="926" '
+        'alt="????? ???? ????">'
+    )
+
+
 def render_home() -> None:
     with st.container(key="home_title_screen", gap=None):
         # 넓은 화면의 밤하늘에 겹치고, 좁은 화면에서는 이미지 위에 놓는다.
@@ -178,7 +188,7 @@ def render_home() -> None:
                     st.switch_page(PAGES["guide"])
         if CLASS_GROUP_IMAGE.is_file():
             with st.container(key="home_title_photo"):
-                st.image(str(CLASS_GROUP_IMAGE), width="stretch")
+                render_class_group_photo()
 
     st.subheader("바로가기")
     st.write("게임을 건너뛰어도 아래 카드나 사이드바에서 모든 기능을 이용할 수 있어요.")
@@ -257,7 +267,7 @@ def render_class_intro() -> None:
     st.title("사고뭉치반")
     if CLASS_GROUP_IMAGE.is_file():
         with st.container(key="class_group_photo"):
-            st.image(str(CLASS_GROUP_IMAGE), width="stretch")
+            render_class_group_photo()
 
     st.html(
         """
