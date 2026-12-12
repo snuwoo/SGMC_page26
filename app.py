@@ -182,16 +182,12 @@ def render_recap():
     st.page_link(PAGES["album"], label="사진첩")
     st.page_link(PAGES["platformer"], label="횡스크롤 게임 도전")
 
-
 # 횡스크롤 게임
-
 PLAYER_WIDTH = 16
 PLAYER_HEIGHT = 25
 GAME_FRAME = 1 / 120
 GAME_WIDTH = 400
 GAME_HEIGHT = 154
-
-
 def respawn_player(game, level):
     point = level["checkpoints"][game["checkpoint"]]
     game["x"] = point["x"]
@@ -389,9 +385,8 @@ def render_platformer():
         left, right = st.columns(2)
         left.button("← 걷기", on_click=platform_action, args=(game, level, -1), width="stretch")
         right.button("걷기 →", on_click=platform_action, args=(game, level, 1), width="stretch")
-        left, middle, right = st.columns(3)
+        left, right = st.columns(2)
         left.button("↖ 점프", on_click=platform_action, args=(game, level, -1, True), width="stretch")
-        middle.button("↑ 점프", on_click=platform_action, args=(game, level, 0, True), width="stretch")
         right.button("점프 ↗", on_click=platform_action, args=(game, level, 1, True), width="stretch")
     if st.button("다시 시작", key="platform_restart"):
         st.session_state["platform_game"] = new_platform_game(level)
