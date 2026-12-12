@@ -1,18 +1,13 @@
 import json
-from mimetypes import guess_type
-from base64 import b64encode
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from time import sleep
-from urllib.parse import parse_qs, urljoin, urlsplit
-from uuid import UUID, uuid4
+from urllib.parse import urljoin, urlparse, parse_qs
 
 import pandas as pd
-import plotly.express as px
 import requests
 import streamlit as st
 from bs4 import BeautifulSoup
-from PIL import Image
 
 
 # 파일 경로와 공통 데이터
@@ -25,40 +20,37 @@ RECAP_IMAGES = ASSETS / "recap"
 CLASS_GROUP_IMAGE = ASSETS / "class_group.png"
 
 
-def load_data(filename: str) -> dict | list:
+def load_data(filename):
     return json.loads((DATA_DIR / filename).read_text(encoding="utf-8"))
 
 
-def load_events() -> list[dict]:
+def load_events():
     """타임라인과 추억 여행이 사용하는 공통 행사 데이터를 읽는다."""
     return load_data("events.json")
 
 
-def asset_path(relative: str | None) -> Path | None:
-    """추억 여행 폴더 안의 실제 이미지 파일만 제공한다."""
-    if not relative:
-        return None
-    path = (RECAP_IMAGES / relative).resolve()
-    if not path.is_relative_to(RECAP_IMAGES) or path.suffix.lower() not in {
-        ".png", ".jpg", ".jpeg", ".webp"
-    }:
-        return None
-    return path if path.is_file() else None
+def show_image(path, width="stretch"):
+    if path is not None and path.is_file():
+        st.image(str(path), width=width)
+    else:
+        st.info("이미지를 준비 중입니다.")
 
 
-@st.cache_data
-def image_data_url(path: Path) -> str:
-    mime = guess_type(path.name)[0]
-    data = b64encode(path.read_bytes()).decode("ascii")
-    return f"data:{mime};base64,{data}"
+def asset_path(relative):
+    if relative:
+        return RECAP_IMAGES / relative
+    return None
 
 
-def available_photos(event: dict) -> list[str]:
+def available_photos(event):
     """화면에 표시할 이미지 경로만 반환하고 출처는 행사 데이터에 둔다."""
     photos = []
     for entry in event["photos"]:
-        path = entry if isinstance(entry, str) else entry["path"]
-        if asset_path(path):
+        if isinstance(entry, str):
+            path = asset_path(entry)
+        else:
+            path = asset_path(entry["path"])
+        if path is not None and path.is_file():
             photos.append(path)
     return photos
 
@@ -66,27 +58,27 @@ def available_photos(event: dict) -> list[str]:
 # 홈과 추억 여행
 
 
-def set_scene(number: int) -> None:
+def set_scene(number):
     st.session_state["recap_scene"] = number
     st.session_state["recap_slider"] = number
 
 
-def sync_scene_from_slider() -> None:
+def sync_scene_from_slider():
     st.session_state["recap_scene"] = st.session_state["recap_slider"]
 
 
-def start_recap() -> None:
+def start_recap():
     set_scene(1)
     st.session_state["recap_collected"] = []
 
 
-def collect_memory(event_id: str) -> None:
+def collect_memory(event_id):
     collected = st.session_state["recap_collected"]
     if event_id not in collected:
         collected.append(event_id)
 
 
-def render_home() -> None:
+def render_home():
     st.title("2026 대학생활 회고")
     st.write("사고뭉치반과 보낸 첫 대학생활을 돌아보고, 다음 학기를 준비해요.")
     with st.container(horizontal=True):
@@ -95,59 +87,47 @@ def render_home() -> None:
             st.switch_page(PAGES["recap"])
         if st.button("둘러보기", key="home_skip"):
             st.switch_page(PAGES["guide"])
-    if CLASS_GROUP_IMAGE.is_file():
-        st.image(image_data_url(CLASS_GROUP_IMAGE), width="stretch")
+    show_image(CLASS_GROUP_IMAGE)
 
     st.subheader("바로가기")
     st.write("추억 여행을 건너뛰어도 아래 카드나 사이드바에서 모든 기능을 이용할 수 있어요.")
 
-    shortcuts = (
-        (
-            (PAGES["class_intro"], "사고뭉치반", "우리 반 이야기와 활동 기록, 사진첩을 둘러보세요."),
-            (PAGES["plans"], "2027년 계획", "새해 목표를 정리하고 진행률을 살펴보는 공간입니다."),
-        ),
-        (
-            (PAGES["guide"], "신입생 가이드", "대학생활 정보와 입학 준비 항목을 찾아보는 공간입니다."),
-            (PAGES["notices"], "인문대학 공지사항", "인문대학 공지를 검색하고 분류별로 살펴보는 공간입니다."),
-        ),
-    )
+    left, right = st.columns(2)
+    with left, st.container(border=True):
+        st.page_link(PAGES["class_intro"], label="사고뭉치반", width="stretch")
+        st.caption("우리 반 이야기와 활동 기록, 사진첩을 둘러보세요.")
+    with right, st.container(border=True):
+        st.page_link(PAGES["plans"], label="2027년 계획", width="stretch")
+        st.caption("새해 목표를 정리하고 진행률을 살펴보는 공간입니다.")
 
-    # 화면이 좁으면 행마다 왼쪽 카드, 오른쪽 카드 순으로 쌓인다.
-    with st.container(key="home_shortcuts"):
-        for row in shortcuts:
-            for column, (path, label, description) in zip(st.columns(2), row):
-                with column, st.container(border=True):
-                    st.page_link(path, label=label, width="stretch")
-                    st.caption(description)
+    left, right = st.columns(2)
+    with left, st.container(border=True):
+        st.page_link(PAGES["guide"], label="신입생 가이드", width="stretch")
+        st.caption("대학생활 정보와 입학 준비 항목을 찾아보는 공간입니다.")
+    with right, st.container(border=True):
+        st.page_link(PAGES["notices"], label="인문대학 공지사항", width="stretch")
+        st.caption("인문대학 공지를 검색하고 분류별로 살펴보는 공간입니다.")
 
 
-def render_event_photo(event: dict, key: str) -> None:
+def render_event_photo(event, key):
     photos = available_photos(event)
     if not photos:
         st.info("이미지 준비 중")
         return
-    selected = 0
+    selected = 1
     if len(photos) > 1:
-        selected = st.selectbox(
-            "이미지 선택", range(len(photos)),
-            format_func=lambda number: f"{number + 1} / {len(photos)}", key=key,
-        )
-    path = asset_path(photos[selected])
-    if path is not None:
-        try:
-            with Image.open(path) as image:
-                image.verify()
-            st.image(image_data_url(path), width="stretch")
-            return
-        except (OSError, Image.DecompressionBombError):
-            pass
-    st.info("이 이미지를 불러올 수 없습니다.")
+        selected = st.selectbox("이미지 선택", range(1, len(photos) + 1), key=key)
+    show_image(photos[selected - 1])
 
 
-def render_recap() -> None:
+def render_recap():
     scenes = load_data("recap_scenes.json")
-    events = {event["id"]: event for event in load_events()}
-    memory_ids = [event_id for scene in scenes for event_id in scene["events"]]
+    events = {}
+    for event in load_events():
+        events[event["id"]] = event
+    memory_ids = []
+    for scene in scenes:
+        memory_ids.extend(scene["events"])
     if "recap_scene" not in st.session_state:
         start_recap()
     collected = st.session_state["recap_collected"]
@@ -166,17 +146,13 @@ def render_recap() -> None:
     st.slider("장면 이동", 1, len(scenes), key="recap_slider", on_change=sync_scene_from_slider)
     scene = scenes[number - 1]
     st.subheader(f"{number} / {len(scenes)} · {scene['title']}")
-    if background := asset_path(scene["background"]):
-        st.image(image_data_url(background), width="stretch")
-    else:
-        st.info("이 장면의 배경 이미지를 불러올 수 없습니다.")
+    show_image(asset_path(scene["background"]))
 
     for event_id in scene["events"]:
         event = events[event_id]
         item = event["item"]
         with st.container(border=True):
-            if icon := asset_path(item["image"]):
-                st.image(image_data_url(icon), width=56)
+            show_image(asset_path(item["image"]), width=56)
             if event_id in collected:
                 st.caption(event["date"])
                 st.markdown(f"**{event['title']}**")
@@ -192,17 +168,35 @@ def render_recap() -> None:
     if number == len(scenes):
         st.subheader("2026년 추억 결산")
         st.write(f"전체 {len(memory_ids)}개 중 {len(collected)}개를 모았어요. 이전 장면에서 놓친 추억도 다시 찾을 수 있어요.")
+        found_titles = []
+        missed_titles = []
+        for event_id in memory_ids:
+            title = events[event_id]["title"]
+            if event_id in collected:
+                found_titles.append("- " + title)
+            else:
+                missed_titles.append("- " + title)
+
         found, missed = st.columns(2)
         with found, st.container(border=True):
             st.markdown("**모은 추억**")
-            st.write("\n".join(f"- {events[event_id]['title']}" for event_id in memory_ids if event_id in collected) or "아직 없어요.")
+            if found_titles:
+                st.markdown("\n".join(found_titles))
+            else:
+                st.write("아직 없어요.")
         with missed, st.container(border=True):
             st.markdown("**놓친 추억**")
-            st.write("\n".join(f"- {events[event_id]['title']}" for event_id in memory_ids if event_id not in collected) or "모두 모았어요!")
+            if missed_titles:
+                st.markdown("\n".join(missed_titles))
+            else:
+                st.write("모두 모았어요!")
 
     with st.container(horizontal=True):
         st.button("다시 시작", on_click=start_recap)
-        if st.button("신입생 가이드로 이동" if number == len(scenes) else "건너뛰기", key="recap_skip"):
+        skip_label = "건너뛰기"
+        if number == len(scenes):
+            skip_label = "신입생 가이드로 이동"
+        if st.button(skip_label, key="recap_skip"):
             st.switch_page(PAGES["guide"])
     st.page_link(PAGES["album"], label="사진첩")
 
@@ -210,10 +204,9 @@ def render_recap() -> None:
 # 사고뭉치반 소개와 사진첩
 
 
-def activity_card(key: str, activity: dict) -> None:
+def activity_card(key, activity):
     with st.container(border=True):
-        if icon := asset_path(activity["icon"]):
-            st.image(image_data_url(icon), width=42)
+        show_image(asset_path(activity["icon"]), width=42)
         st.page_link(
             PAGES["album"],
             label=activity["title"],
@@ -222,12 +215,11 @@ def activity_card(key: str, activity: dict) -> None:
         st.write(activity["description"])
 
 
-def render_class_intro() -> None:
+def render_class_intro():
     activities = load_data("class_activities.json")
 
     st.title("사고뭉치반")
-    if CLASS_GROUP_IMAGE.is_file():
-        st.image(image_data_url(CLASS_GROUP_IMAGE), width="stretch")
+    show_image(CLASS_GROUP_IMAGE)
     with st.container(border=True, key="class_intro_card"):
         st.markdown(
             "예전 철학과 과방에는 **사고뭉치라는 방명록**이 있었다고 해요. "
@@ -236,11 +228,16 @@ def render_class_intro() -> None:
         st.write("사고뭉치반은 철학과 반이고, 반원의 절반 정도는 인문계열 신입생이에요. 함께 행복한 1년을 만들어가 보아요!")
 
     st.subheader("사고뭉치반은 이렇게 놀아요")
-    with st.container(key="class_activities"):
-        for row in (("parties", "retreats"), ("snacks", "planned")):
-            for column, key in zip(st.columns(2), row):
-                with column:
-                    activity_card(key, activities[key])
+    left, right = st.columns(2)
+    with left:
+        activity_card("parties", activities["parties"])
+    with right:
+        activity_card("retreats", activities["retreats"])
+    left, right = st.columns(2)
+    with left:
+        activity_card("snacks", activities["snacks"])
+    with right:
+        activity_card("planned", activities["planned"])
 
     st.subheader("밴드 소모임")
     activity_card("band", activities["band"])
@@ -248,7 +245,7 @@ def render_class_intro() -> None:
     st.success("**사고뭉치가 된 것을 축하합니다!**\n\n사고할 준비, 되었나요?")
 
 
-def render_album() -> None:
+def render_album():
     st.title("사고뭉치반 타임라인과 사진첩")
     st.write("사고뭉치반의 2026년을 돌아보세요. 월을 고르거나 행사 이름을 검색하면 기록을 좁힐 수 있어요.")
     st.page_link(PAGES["class_intro"], label="사고뭉치반 소개")
@@ -260,24 +257,33 @@ def render_album() -> None:
         # 활동 카드에서 넘어온 경우에도 기존 필터와 사진첩을 같은 행사들에 적용한다.
         st.subheader(f"{activity['title']} · 관련 기록")
         st.button("전체 행사 보기", on_click=st.query_params.pop, args=("activity", None))
-        events = [event for event in events if event["id"] in activity["events"]]
+        activity_events = []
+        for event in events:
+            if event["id"] in activity["events"]:
+                activity_events.append(event)
+        events = activity_events
 
-    months = sorted({event["month"] for event in events if event["month"] is not None})
-    month = st.selectbox(
-        "월별 필터",
-        ["all", *months, "unknown"],
-        format_func=lambda value: (
-            "전체 기간" if value == "all" else "월 미정" if value == "unknown" else f"{value}월"
-        ),
-        key="album_month",
-    )
+    months = []
+    for event in events:
+        month = event["month"]
+        if month is not None and month not in months:
+            months.append(month)
+    month_options = {"전체 기간": "all"}
+    for month in sorted(months):
+        month_options[f"{month}월"] = month
+    month_options["월 미정"] = None
+    month_label = st.selectbox("월별 필터", list(month_options), key="album_month")
+    selected_month = month_options[month_label]
     keyword = st.text_input("행사 검색", placeholder="예: 새터, 공연", key="album_search")
     term = keyword.strip().casefold()
-    # 월을 먼저 거른 뒤, 남은 행사에 제목·설명 검색 조건을 적용한다.
-    if month != "all":
-        selected_month = None if month == "unknown" else month
-        events = [event for event in events if event["month"] == selected_month]
-    matching = [event for event in events if term in f"{event['title']} {event['description']}".casefold()]
+
+    matching = []
+    for event in events:
+        if selected_month != "all" and event["month"] != selected_month:
+            continue
+        text = event["title"] + " " + event["description"]
+        if term in text.casefold():
+            matching.append(event)
 
     if not matching:
         st.info("조건에 맞는 행사가 없습니다.")
@@ -297,16 +303,14 @@ def render_album() -> None:
 
     with album:
         st.caption("보고 싶은 행사를 고르세요. 이미지가 여러 장이면 아래에서 다른 이미지로 바꿀 수 있어요.")
-        options = {event["id"]: event for event in matching}
-        selected = st.selectbox(
-            "이미지를 볼 행사", list(options),
-            format_func=lambda event_id: options[event_id]["title"],
-            key="album_event",
-        )
+        options = {}
+        for event in matching:
+            options[event["title"]] = event
+        selected = st.selectbox("이미지를 볼 행사", list(options), key="album_event")
         event = options[selected]
         st.subheader(event["title"])
         st.caption(event["date"])
-        render_event_photo(event, f"album_photo_{selected}")
+        render_event_photo(event, f"album_photo_{event['id']}")
 
 
 # 2027년 계획과 JSON 내보내기·복원
@@ -318,71 +322,66 @@ YEAR_START = date(2027, 1, 1)
 YEAR_END = date(2027, 12, 31)
 
 
-def goal_record(title: str, category: str, due: date | None, *, done: bool = False,
-                goal_id: str | None = None) -> dict:
-    title, category = title.strip(), category.strip()
+def goal_record(title, category, due, goal_id, done=False):
+    title = title.strip()
+    category = category.strip()
     if not 1 <= len(title) <= 80 or not 1 <= len(category) <= 24:
         raise ValueError("목표는 1~80자, 카테고리는 1~24자로 입력해 주세요.")
-    if due is not None and not YEAR_START <= due <= YEAR_END:
-        raise ValueError("기한은 2027년 날짜로 입력해 주세요.")
-    return {
-        "id": goal_id or uuid4().hex, "title": title, "category": category,
-        "due": due.isoformat() if due else None, "done": done,
-    }
+    if due is not None:
+        if not YEAR_START <= due <= YEAR_END:
+            raise ValueError("기한은 2027년 날짜로 입력해 주세요.")
+        due = due.isoformat()
+    return {"id": goal_id, "title": title, "category": category, "due": due, "done": done}
 
 
-def export_goals(goals: list[dict]) -> bytes:
-    """세션의 목표 목록을 다운로드할 수 있는 UTF-8 JSON으로 바꾼다."""
-    return json.dumps({"version": 1, "goals": goals}, ensure_ascii=False, indent=2).encode("utf-8")
+def export_goals(goals):
+    return json.dumps(goals, ensure_ascii=False, indent=2).encode("utf-8")
 
 
-def import_goals(raw: bytes) -> list[dict]:
-    # 전체를 검증한 뒤 반환하므로 일부 레코드만 반영되는 일이 없다.
+def import_goals(raw):
     if len(raw) > SIZE_LIMIT:
         raise ValueError("256KB 이하의 계획 JSON 파일을 선택해 주세요.")
     try:
-        data = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeError, ValueError, RecursionError) as exc:
-        raise ValueError("계획 JSON 형식을 읽을 수 없습니다.") from exc
-    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
-        raise ValueError("이 앱에서 내보낸 버전 1 계획 JSON을 선택해 주세요.")
-    goals = data.get("goals")
+        goals = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        raise ValueError("계획 JSON 형식을 읽을 수 없습니다.")
+
+    # 이전에 내려받은 파일은 목표 목록을 goals 안에 저장했다.
+    if isinstance(goals, dict):
+        goals = goals.get("goals")
     if not isinstance(goals, list) or len(goals) > MAX_GOALS:
         raise ValueError(f"목표 목록에는 최대 {MAX_GOALS}개를 담을 수 있습니다.")
+
+    # 모든 목표를 읽은 뒤에만 화면의 기존 목록을 교체한다.
     imported = []
-    seen = set()
-    for index, item in enumerate(goals, 1):
-        try:
-            if (
-                not isinstance(item, dict) or not isinstance(item.get("id"), str)
-                or not isinstance(item.get("title"), str) or not isinstance(item.get("category"), str)
-                or type(item.get("done")) is not bool
-                or (item.get("due") is not None and not isinstance(item["due"], str))
-            ):
-                raise ValueError("필수 항목의 형식을 확인해 주세요.")
-            goal_id = UUID(item["id"]).hex
-            if goal_id in seen:
-                raise ValueError("같은 목표 ID가 두 번 들어 있습니다.")
-            due = date.fromisoformat(item["due"]) if item.get("due") is not None else None
-            imported.append(goal_record(item["title"], item["category"], due,
-                                        done=item["done"], goal_id=goal_id))
-            seen.add(goal_id)
-        except ValueError as exc:
-            raise ValueError(f"{index}번째 목표를 불러올 수 없습니다. {exc}") from exc
+    for item in goals:
+        if not isinstance(item, dict):
+            raise ValueError("목표 항목의 형식이 올바르지 않습니다.")
+        title = item.get("title")
+        category = item.get("category")
+        done = item.get("done")
+        due = item.get("due")
+        if not isinstance(title, str) or not isinstance(category, str) or not isinstance(done, bool):
+            raise ValueError("목표 이름, 카테고리 또는 달성 상태를 확인해 주세요.")
+        if due is not None:
+            if not isinstance(due, str):
+                raise ValueError("기한을 날짜 형식으로 입력해 주세요.")
+            due = date.fromisoformat(due)
+        imported.append(goal_record(title, category, due, len(imported) + 1, done))
     return imported
 
 
 GOALS_KEY = "plans_2027_goals"
 
 
-def set_done(goal_id: str, widget_key: str) -> None:
+def set_done(goal_id, widget_key):
     for goal in st.session_state[GOALS_KEY]:
         if goal["id"] == goal_id:
             goal["done"] = st.session_state[widget_key]
             return
 
 
-def add_goal() -> None:
+def add_goal():
     # 폼이 제출되면 위젯 값이 세션 상태에 들어온 뒤 이 함수가 실행된다.
     goals = st.session_state[GOALS_KEY]
     try:
@@ -392,28 +391,41 @@ def add_goal() -> None:
             st.session_state["goal_new_title"],
             st.session_state["goal_new_category"],
             st.session_state["goal_new_due"],
+            st.session_state.get("next_goal_id", 1),
         ))
     except ValueError as exc:
         st.session_state["plans_message"] = (False, str(exc))
     else:
+        st.session_state["next_goal_id"] = goals[-1]["id"] + 1
         st.session_state["plans_message"] = (True, "목표를 추가했습니다.")
         st.session_state["goal_new_title"] = ""
         st.session_state["goal_new_due"] = None
 
 
-def show_progress(label: str, goals: list[dict]) -> None:
-    completed = sum(goal["done"] for goal in goals)
-    st.progress(completed / len(goals) if goals else 0.0, text=f"{label} · {completed}/{len(goals)} 달성")
+def show_progress(label, goals):
+    completed = 0
+    for goal in goals:
+        if goal["done"]:
+            completed += 1
+    progress = 0.0
+    if goals:
+        progress = completed / len(goals)
+    st.progress(progress, text=f"{label} · {completed}/{len(goals)} 달성")
 
 
-def render_plans() -> None:
+def render_plans():
     st.title("2027년 계획")
     st.write("2027년에 해 보고 싶은 일을 목표로 적고, 기한을 정해 하나씩 달성해 보세요.")
     st.caption("탭을 닫거나 세션이 끝나면 목표가 사라질 수 있어요. 보관하려면 계획 JSON을 내려받으세요.")
     goals = st.session_state.setdefault(GOALS_KEY, [])
 
-    if message := st.session_state.pop("plans_message", None):
-        (st.success if message[0] else st.error)(message[1])
+    message = st.session_state.pop("plans_message", None)
+    if message:
+        success, text = message
+        if success:
+            st.success(text)
+        else:
+            st.error(text)
 
     with st.expander("계획 백업 및 복원"):
         st.download_button(
@@ -432,6 +444,7 @@ def render_plans() -> None:
                     st.session_state.pop(f"goal_done_{goal['id']}", None)
                 st.session_state.pop("goal_edit_target", None)
                 st.session_state[GOALS_KEY] = imported
+                st.session_state["next_goal_id"] = len(imported) + 1
                 st.session_state["plans_message"] = (True, f"목표 {len(imported)}개를 복원했습니다.")
                 st.rerun()
 
@@ -465,20 +478,25 @@ def render_plans() -> None:
             st.checkbox(goal["title"], value=goal["done"], key=key, on_change=set_done,
                         args=(goal["id"], key))
 
-    options = {goal["id"]: goal for goal in goals}
-    selected = st.selectbox("수정하거나 삭제할 목표", list(options),
-                            format_func=lambda goal_id: options[goal_id]["title"], key="goal_edit_target")
+    options = {}
+    for goal in goals:
+        label = f"{goal['title']} (번호 {goal['id']})"
+        options[label] = goal
+    selected = st.selectbox("수정하거나 삭제할 목표", list(options), key="goal_edit_target")
     goal = options[selected]
-    with st.form(f"goal_edit_{selected}"):
+    goal_id = goal["id"]
+    due = None
+    if goal["due"]:
+        due = date.fromisoformat(goal["due"])
+    with st.form(f"goal_edit_{goal_id}"):
         title = st.text_input("목표 이름", value=goal["title"], max_chars=80)
         category = st.text_input("목표 카테고리", value=goal["category"], max_chars=24)
-        due = st.date_input("목표 기한", value=date.fromisoformat(goal["due"]) if goal["due"] else None,
-                            min_value=YEAR_START, max_value=YEAR_END)
+        due = st.date_input("목표 기한", value=due, min_value=YEAR_START, max_value=YEAR_END)
         save = st.form_submit_button("변경 저장", width="stretch")
         delete = st.form_submit_button("선택한 목표 삭제", width="stretch")
     if save:
         try:
-            updated = goal_record(title, category, due, done=goal["done"], goal_id=selected)
+            updated = goal_record(title, category, due, goal_id, goal["done"])
         except ValueError as exc:
             st.error(str(exc))
         else:
@@ -497,31 +515,32 @@ def render_plans() -> None:
 CHECKLIST_KEY = "guide_preparation"
 
 
-def save_check(item_id: str, widget_key: str) -> None:
+def save_check(item_id, widget_key):
     # 위젯과 별도로 체크 결과를 저장해 페이지를 옮긴 후에도 복원한다.
     st.session_state[CHECKLIST_KEY][item_id] = st.session_state[widget_key]
 
 
-def render_guide() -> None:
+def render_guide():
     guide = load_data("freshman_guide.json")
 
     st.title("신입생 가이드")
     st.write("수강신청부터 학교생활까지, 새내기 때 궁금했던 일을 모았어요. 카테고리를 고르거나 키워드로 찾아보세요.")
 
-    categories = {entry["id"]: entry for entry in guide["categories"]}
-    category = st.selectbox(
-        "가이드 카테고리", ["all", *categories],
-        format_func=lambda value: "전체" if value == "all" else categories[value]["name"],
-        key="guide_category",
-    )
+    categories = ["전체"]
+    for group in guide["categories"]:
+        categories.append(group["name"])
+    category = st.selectbox("가이드 카테고리", categories, key="guide_category")
     keyword = st.text_input("가이드 검색", placeholder="예: 시간표, 건물, 장학금", key="guide_search")
     term = keyword.strip().casefold()
-    matching = [
-        (group["name"], entry)
-        for group in categories.values() if category == "all" or category == group["id"]
-        for entry in group["entries"]
-        if term in " ".join([group["name"], entry["title"], entry["body"], *entry["keywords"]]).casefold()
-    ]
+    matching = []
+    for group in guide["categories"]:
+        if category != "전체" and category != group["name"]:
+            continue
+        for entry in group["entries"]:
+            text = group["name"] + " " + entry["title"] + " " + entry["body"]
+            text += " " + " ".join(entry["keywords"])
+            if term in text.casefold():
+                matching.append((group["name"], entry))
     if not matching:
         st.info("조건에 맞는 안내가 없습니다.")
     else:
@@ -538,7 +557,10 @@ def render_guide() -> None:
     st.caption("준비한 항목에 체크하면 남은 일을 한눈에 확인할 수 있어요.")
     progress = st.session_state.setdefault(CHECKLIST_KEY, {})
     items = guide["checklist"]
-    checked = sum(bool(progress.get(item["id"])) for item in items)
+    checked = 0
+    for item in items:
+        if progress.get(item["id"]):
+            checked += 1
     if items:
         st.progress(checked / len(items), text=f"{checked}/{len(items)} 완료")
     for item in items:
@@ -557,42 +579,41 @@ def render_guide() -> None:
 
 NOTICE_URL = "https://humanities.snu.ac.kr/community/notice"
 PAGE_COUNT = 3
-CACHE_TTL = 15 * 60
-REFRESH_COOLDOWN = 60
 KST = timezone(timedelta(hours=9))
 
 
-def parse_notices(html: bytes) -> tuple[list[dict], int]:
+def parse_notices(html):
     """원본 목록 표에서 제목 링크와 데스크톱용 메타데이터 열을 읽는다."""
     # 응답 HTML을 BeautifulSoup 객체로 만들고 공지 목록 표를 찾는다.
     soup = BeautifulSoup(html, "html.parser")
-    table = soup.select_one("table.table-rows")
+    table = soup.find("table", class_="table-rows")
     if table is None:
         raise ValueError("원본 페이지에서 공지 목록 표를 찾지 못했습니다.")
-    headers = [cell.get_text(strip=True) for cell in table.select("thead th")]
-    if headers != ["No.", "분류", "제목", "날짜", "조회수"]:
-        raise ValueError("원본 공지 표의 열 구조가 변경되었습니다.")
 
     notices = []
     skipped = 0
-    # 표의 행을 하나씩 돌며 td 태그의 값과 제목 링크를 읽는다.
-    for row in table.select("tbody tr"):
+    body = table.find("tbody")
+    if body is None:
+        raise ValueError("공지 표에서 본문을 찾지 못했습니다.")
+    # 게시판의 각 행을 하나씩 읽는다.
+    for row in body.find_all("tr"):
         cells = row.find_all("td", recursive=False)
-        link = row.select_one("td.title a[href]")
-        if len(cells) != 5 or link is None or not link.get_text(strip=True):
+        title_cell = row.find("td", class_="title")
+        if len(cells) != 5 or title_cell is None:
             skipped += 1
             continue
-        target = urlsplit(urljoin(NOTICE_URL, link["href"]))
+        link = title_cell.find("a", href=True)
+        if link is None or not link.get_text(strip=True):
+            skipped += 1
+            continue
+
+        target = urlparse(urljoin(NOTICE_URL, link["href"]))
+        if target.scheme != "https" or target.netloc != "humanities.snu.ac.kr" or target.path != "/community/notice":
+            skipped += 1
+            continue
         query = parse_qs(target.query)
         post_id = query.get("bbsidx", [""])[0]
-        if (
-            target.scheme != "https"
-            or target.netloc != "humanities.snu.ac.kr"
-            or target.path != "/community/notice"
-            or query.get("md") != ["v"]
-            or not post_id.isascii()
-            or not post_id.isdecimal()
-        ):
+        if not post_id.isascii() or not post_id.isdecimal():
             skipped += 1
             continue
         try:
@@ -600,12 +621,15 @@ def parse_notices(html: bytes) -> tuple[list[dict], int]:
         except ValueError:
             published = None
         count = cells[4].get_text(strip=True).replace(",", "")
+        views = None
+        if count.isascii() and count.isdecimal():
+            views = int(count)
         # 공지 한 건을 딕셔너리로 만들어 목록에 추가한다.
         notices.append({
             "category": cells[1].get_text(strip=True) or None,
             "title": link.get_text(" ", strip=True),
             "published": published,
-            "views": int(count) if count.isascii() and count.isdecimal() else None,
+            "views": views,
             "url": f"{NOTICE_URL}?md=v&bbsidx={post_id}",
         })
     if not notices:
@@ -613,61 +637,52 @@ def parse_notices(html: bytes) -> tuple[list[dict], int]:
     return notices, skipped
 
 
-@st.cache_data(ttl=REFRESH_COOLDOWN, show_spinner=False)
-def collect_notices() -> dict:
-    # Requests로 목록을 받아 페이지 사이에 쉬고, 오류가 나면 추가 요청을 중단한다.
-    notices: dict[str, dict] = {}
-    pages = skipped = 0
+@st.cache_data(ttl=900, show_spinner=False)
+def collect_notices():
+    # 결과를 15분 동안 기억해 검색이나 페이지 이동마다 다시 요청하지 않는다.
+    notices = []
+    seen_urls = []
+    pages = 0
+    skipped = 0
     error = None
-    with requests.Session() as session:
-        for page in range(1, PAGE_COUNT + 1):
-            if page > 1:
-                sleep(0.75)
-            try:
-                # Requests로 공지 목록의 HTML을 요청한다.
-                response = session.get(
-                    NOTICE_URL, params={"page": page}, timeout=(4, 8)
-                )
-                response.raise_for_status()
-                rows, dropped = parse_notices(response.content)
-            except requests.HTTPError as exc:
-                error = f"{page}페이지가 HTTP {exc.response.status_code}로 응답했습니다."
-                break
-            except requests.RequestException:
-                error = f"{page}페이지에 연결하지 못했습니다."
-                break
-            except ValueError as exc:
-                error = f"{page}페이지: {exc}"
-                break
-            for notice in rows:
-                # 상단 고정 공지가 반복되어도 게시물 번호별로 한 건만 보관한다.
-                notices.setdefault(notice["url"], notice)
-            pages += 1
-            skipped += dropped
+    for page in range(1, PAGE_COUNT + 1):
+        if page > 1:
+            sleep(0.75)
+        try:
+            response = requests.get(NOTICE_URL, params={"page": page}, timeout=8)
+            response.raise_for_status()
+            rows, dropped = parse_notices(response.content)
+        except requests.RequestException:
+            error = f"{page}페이지에 연결하지 못했습니다."
+            break
+        except ValueError as exc:
+            error = f"{page}페이지: {exc}"
+            break
+        for notice in rows:
+            if notice["url"] not in seen_urls:
+                seen_urls.append(notice["url"])
+                notices.append(notice)
+        pages += 1
+        skipped += dropped
+
+    collected_at = None
+    if pages:
+        collected_at = datetime.now(KST)
     return {
-        "notices": list(notices.values()),
-        "collected_at": datetime.now(KST) if pages else None,
-        "pages": pages,
-        "skipped_rows": skipped,
-        "error": error,
+        "notices": notices, "collected_at": collected_at,
+        "pages": pages, "skipped_rows": skipped, "error": error,
     }
-
-
-@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
-def cached_notices() -> dict:
-    # 평소에는 15분간 재사용하고, 새로고침해도 수집 함수의 1분 캐시는 남긴다.
-    return collect_notices()
 
 
 RESULTS_PER_SCREEN = 8
 PAGE_KEY = "humanities_notice_result_page"
 
 
-def reset_result_page() -> None:
+def reset_result_page():
     st.session_state[PAGE_KEY] = 1
 
 
-def notices_to_frame(notices: list[dict]) -> pd.DataFrame:
+def notices_to_frame(notices):
     """수집한 공지를 표로 바꾸고 날짜·조회수를 정렬할 수 있게 변환한다."""
     # 공지 딕셔너리 목록을 DataFrame으로 바꿔 검색과 정렬에 사용한다.
     frame = pd.DataFrame(notices)
@@ -679,53 +694,50 @@ def notices_to_frame(notices: list[dict]) -> pd.DataFrame:
 
 
 def filter_notices(
-    notices: pd.DataFrame, keyword: str, category: str | None,
-    sort: str,
-) -> pd.DataFrame:
+    notices, keyword, category,
+    sort,
+):
     """사용자가 고른 조건으로 표의 행을 걸러서 정렬한다."""
+    # 사용자가 입력한 검색어가 제목에 들어 있는 행을 고른다.
     matches_title = notices["title"].str.contains(keyword.strip(), case=False, regex=False)
     results = notices[matches_title]
     if category is not None:
         results = results[results["category"] == category]
-    sort_fields = ["published", "views"] if sort == "최신순" else ["views", "published"]
+    if sort == "최신순":
+        sort_fields = ["published", "views"]
+    else:
+        sort_fields = ["views", "published"]
     return results.sort_values(sort_fields, ascending=False, na_position="last")
 
 
-def show_charts(results: pd.DataFrame) -> None:
+def show_charts(results):
     # 화면과 CSV에서 쓰는 것과 같은 검색 결과를 집계한다.
-    categories = (
-        results["category"].value_counts().rename_axis("분류").reset_index(name="게시물 수")
-    )
-    category_chart = px.bar(categories, x="게시물 수", y="분류", orientation="h")
-    category_chart.update_yaxes(autorange="reversed")
-    category_chart.update_layout(margin=dict(l=8, r=12, t=12, b=8))
+    categories = results["category"].value_counts()
     st.markdown("**공지 유형별 게시물 수**")
-    st.plotly_chart(category_chart, key="notice_category_chart", width="stretch")
+    st.bar_chart(categories.rename("게시물 수"), horizontal=True)
 
     dated = results.dropna(subset=["published"])
     st.markdown("**월별 게시물 추이**")
     if dated.empty:
         st.caption("작성일이 있는 공지가 없어 월별 추이를 표시할 수 없습니다.")
         return
-    # 게시물이 없는 달도 0으로 표시해 작성 시점 사이의 간격을 보여준다.
-    monthly = (
-        dated.set_index("published").resample("MS").size()
-        .rename("게시물 수").rename_axis("작성 월").reset_index()
-    )
-    monthly_chart = px.line(monthly, x="작성 월", y="게시물 수", markers=True)
-    monthly_chart.update_xaxes(tickformat="%y.%m", nticks=6)
-    monthly_chart.update_yaxes(rangemode="tozero")
-    monthly_chart.update_layout(margin=dict(l=8, r=12, t=12, b=8))
-    st.plotly_chart(monthly_chart, key="notice_monthly_chart", width="stretch")
+    # 작성일을 기준으로 한 달씩 묶고, 각 달의 게시물 수를 센다.
+    dated = dated.set_index("published")
+    monthly = dated.resample("MS").size()
+    monthly.index.name = "작성 월"
+    st.line_chart(monthly.rename("게시물 수"))
 
 
-def csv_bytes(results: pd.DataFrame) -> bytes:
+def csv_bytes(results):
     # 스프레드시트가 외부 제목이나 분류를 수식으로 해석하지 않도록 한다.
     exported = results.copy()
     for col in ("category", "title"):
-        exported[col] = exported[col].map(
-            lambda value: "'" + value if value[:1] in ("=", "+", "-", "@") else value
-        )
+        safe_values = []
+        for value in exported[col]:
+            if value[:1] in ("=", "+", "-", "@"):
+                value = "'" + value
+            safe_values.append(value)
+        exported[col] = safe_values
     exported["published"] = exported["published"].dt.strftime("%Y-%m-%d")
     exported = exported.rename(columns={
         "category": "분류", "title": "제목", "published": "작성일",
@@ -734,23 +746,23 @@ def csv_bytes(results: pd.DataFrame) -> bytes:
     return exported.to_csv(index=False).encode("utf-8-sig")
 
 
-def render_notices() -> None:
+def render_notices():
     st.title("인문대학 공지사항")
     st.write(f"서울대학교 인문대학 공지 게시판의 첫 {PAGE_COUNT}페이지를 읽어 분류, 제목, 작성일, 조회수를 모아요.")
     st.link_button("서울대학교 인문대학 공지 원본", NOTICE_URL)
 
-    if st.button("새로고침", key="notice_refresh"):
-        cached_notices.clear()
-    st.caption("새로고침 시 최근 1분 이내 수집 결과가 있으면 그대로 사용합니다. 수집 시각은 표시 중인 목록을 읽은 때입니다.")
+    st.caption("공지 수집 결과는 15분 동안 재사용합니다. 수집 시각은 표시 중인 목록을 읽은 때입니다.")
     with st.spinner("인문대학 공지를 불러오는 중입니다."):
-        result = cached_notices()
-    previous = st.session_state.get("last_notice_result")
+        result = collect_notices()
     snapshot = result
     if result["error"]:
-        cached_notices.clear()
+        previous = st.session_state.get("last_notice_result")
         if previous and previous["pages"] > result["pages"]:
             snapshot = previous
-        st.warning(result["error"] + (" 확보된 공지를 표시합니다." if snapshot["pages"] else " 잠시 후 다시 시도해 주세요."))
+        if snapshot["pages"]:
+            st.warning(result["error"] + " 확보된 공지를 표시합니다.")
+        else:
+            st.warning(result["error"] + " 잠시 후 다시 시도해 주세요.")
     if not snapshot["pages"]:
         st.stop()
     st.session_state["last_notice_result"] = snapshot
@@ -767,11 +779,11 @@ def render_notices() -> None:
         keyword = st.text_input(
             "제목 검색", placeholder="예: 장학금, 휴학, 행사", on_change=reset_result_page
         )
-        category = st.selectbox(
-            "원본 분류", [None, *sorted(notices["category"].unique())],
-            format_func=lambda value: "전체 분류" if value is None else value,
-            on_change=reset_result_page,
-        )
+        categories = ["전체 분류"]
+        categories.extend(sorted(notices["category"].unique()))
+        category = st.selectbox("원본 분류", categories, on_change=reset_result_page)
+        if category == "전체 분류":
+            category = None
         sort = st.selectbox("정렬", ["최신순", "조회수순"], on_change=reset_result_page)
     st.caption(
         "제목이나 게시판의 원본 분류로 찾고, 최신순 또는 조회수순으로 볼 수 있어요."
@@ -810,8 +822,12 @@ def render_notices() -> None:
     page = st.selectbox("결과 페이지", range(1, page_count + 1), key=PAGE_KEY)
     start = (page - 1) * RESULTS_PER_SCREEN
     for notice in results.iloc[start:start + RESULTS_PER_SCREEN].itertuples(index=False):
-        published = notice.published.strftime("%Y-%m-%d") if pd.notna(notice.published) else "미표기"
-        views = f"{notice.views:,}" if pd.notna(notice.views) else "미표기"
+        published = "미표기"
+        if pd.notna(notice.published):
+            published = notice.published.strftime("%Y-%m-%d")
+        views = "미표기"
+        if pd.notna(notice.views):
+            views = f"{notice.views:,}"
         with st.container(border=True, key=f"notice_card_{notice.url.rsplit('=', 1)[-1]}"):
             st.caption(f"{notice.category} · 작성일 {published} · 조회수 {views}")
             st.text(notice.title)
@@ -838,7 +854,7 @@ if __name__ == "__main__":
         "notices": st.Page(render_notices, title="인문대학 공지사항", url_path="notices"),
     }
     current_page = st.navigation({
-        "대학생활 회고": [PAGES[key] for key in ("home", "recap", "class_intro", "album")],
-        "계획과 안내": [PAGES[key] for key in ("plans", "guide", "notices")],
+        "대학생활 회고": [PAGES["home"], PAGES["recap"], PAGES["class_intro"], PAGES["album"]],
+        "계획과 안내": [PAGES["plans"], PAGES["guide"], PAGES["notices"]],
     })
     current_page.run()
