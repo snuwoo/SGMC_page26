@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageOps
 
 
-# 파일 경로와 공통 데이터
+# 파일 경로와 데이터
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 DATA_DIR = ASSETS / "data"
@@ -29,7 +29,7 @@ def load_events():
     return load_data("events.json")
 def show_image(path, width="stretch"):
     if path is not None and path.is_file():
-        # 브라우저가 공개 GitHub 주소에서 그림을 직접 읽는다.
+        # GitHub 이미지 표시
         image_url = IMAGE_BASE_URL + path.relative_to(ROOT).as_posix()
         st.image(image_url, width=width)
     else:
@@ -123,7 +123,7 @@ def render_recap():
     left, right = st.columns(2)
     left.button("← 이전 장면", disabled=number == 1, on_click=set_scene, args=(number - 1,), width="stretch")
     right.button("다음 장면 →", disabled=number == len(scenes), on_click=set_scene, args=(number + 1,), width="stretch")
-    # 페이지를 떠났다가 돌아와도 마지막 장면을 복원한다.
+    # 이전 장면 번호 읽기
     if "recap_slider" not in st.session_state:
         st.session_state["recap_slider"] = number
     st.slider("장면 이동", 1, len(scenes), key="recap_slider", on_change=sync_scene_from_slider)
@@ -217,7 +217,7 @@ def move_player(game, level, direction, jump=False):
     if jump and game["grounded"]:
         game["vy"] = -187
 
-    # 좌우 이동을 먼저 계산하고, 지형 옆면을 만나면 멈춘다.
+    # 좌우 이동과 벽 충돌
     game["x"] += direction * level["move_speed"] * GAME_FRAME
     for left, right, top in level["ground"]:
         if direction and touches_ground(game, left, right, top):
@@ -227,7 +227,7 @@ def move_player(game, level, direction, jump=False):
                 game["x"] = right
     game["x"] = max(0, min(game["x"], level["width"] - PLAYER_WIDTH))
 
-    # 중력으로 아래쪽 속도가 늘어난다. 발판의 윗면은 떨어질 때만 막는다.
+    # 중력과 착지 판정
     previous_bottom = game["y"] + PLAYER_HEIGHT
     game["vy"] = min(330, game["vy"] + 590 * GAME_FRAME)
     game["y"] += game["vy"] * GAME_FRAME
@@ -261,7 +261,7 @@ def move_player(game, level, direction, jump=False):
         if game["x"] >= level["finish"]:
             game["finished"] = True
 
-    # 가까워진 아이템은 한 번만 모으고, 사진을 볼 동안 이동을 멈춘다.
+    # 아이템 수집과 사진 열기
     for memory in level["memories"]:
         event_id = memory["event_id"]
         if (event_id not in game["collected"]
@@ -293,7 +293,7 @@ def platform_art(path, size):
 
 
 def draw_platform_game(game, level, events):
-    # 카메라는 플레이어를 따라가되, 맵의 양 끝 밖으로 나가지 않는다.
+    # 맵 안에서 카메라 이동
     camera = max(0, min(level["width"] - GAME_WIDTH, round(game["x"] - 120)))
     season = level["seasons"][0]
     for stage in level["seasons"]:
@@ -333,7 +333,7 @@ def draw_platform_game(game, level, events):
         player = ImageOps.mirror(player)
     image.alpha_composite(player, (round(game["x"]) - camera, round(game["y"])))
 
-    # 게임 화면은 매번 새로 그린 PNG이므로 브라우저에 그 결과를 직접 전달한다.
+    # PNG를 브라우저에 전달
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     image_url = "data:image/png;base64," + b64encode(buffer.getvalue()).decode("ascii")
@@ -448,7 +448,7 @@ def render_album():
     events = load_events()
     activity = load_data("class_activities.json").get(st.query_params.get("activity"))
     if activity:
-        # 활동 카드에서 넘어온 경우에도 기존 필터와 사진첩을 같은 행사들에 적용한다.
+        # 활동과 연결된 행사만 선택
         st.subheader(f"{activity['title']} · 관련 기록")
         st.button("전체 행사 보기", on_click=st.query_params.pop, args=("activity", None))
         activity_events = []
@@ -507,7 +507,7 @@ def render_album():
         render_event_photo(event, f"album_photo_{event['id']}")
 
 
-# 2027년 계획과 JSON 내보내기·복원
+# 2027년 계획과 JSON
 
 
 MAX_GOALS = 200
@@ -540,13 +540,13 @@ def import_goals(raw):
     except (ValueError, RecursionError):
         raise ValueError("계획 JSON 형식을 읽을 수 없습니다.")
 
-    # 이전에 내려받은 파일은 목표 목록을 goals 안에 저장했다.
+    # 이전 형식의 목표 목록 읽기
     if isinstance(goals, dict):
         goals = goals.get("goals")
     if not isinstance(goals, list) or len(goals) > MAX_GOALS:
         raise ValueError(f"목표 목록에는 최대 {MAX_GOALS}개를 담을 수 있습니다.")
 
-    # 모든 목표를 읽은 뒤에만 화면의 기존 목록을 교체한다.
+    # 목표 전체 확인
     imported = []
     for item in goals:
         if not isinstance(item, dict):
@@ -576,7 +576,7 @@ def set_done(goal_id, widget_key):
 
 
 def add_goal():
-    # 폼이 제출되면 위젯 값이 세션 상태에 들어온 뒤 이 함수가 실행된다.
+    # 제출한 목표 입력값 읽기
     goals = st.session_state[GOALS_KEY]
     try:
         if len(goals) >= MAX_GOALS:
@@ -621,14 +621,14 @@ def render_plans():
         else:
             st.error(text)
 
-    with st.expander("계획 백업 및 복원"):
+    with st.expander("계획 파일"):
         st.download_button(
             "계획 JSON 다운로드", data=export_goals(goals), file_name="plans-2027.json",
             mime="application/json", on_click="ignore", width="stretch",
         )
-        upload = st.file_uploader("백업 JSON 파일", type="json", max_upload_size=1, key="plans_upload")
-        st.caption("내려받은 JSON을 올리고 ‘이 파일로 현재 목록 교체’를 누르면 파일에 담긴 목표를 불러옵니다.")
-        if st.button("이 파일로 현재 목록 교체", disabled=upload is None, key="plans_restore"):
+        upload = st.file_uploader("계획 JSON 파일", type="json", max_upload_size=1, key="plans_upload")
+        st.caption("파일을 불러오면 현재 목표 목록이 바뀝니다.")
+        if st.button("계획 불러오기", disabled=upload is None, key="plans_restore"):
             try:
                 imported = import_goals(upload.getvalue())
             except ValueError as exc:
@@ -639,7 +639,7 @@ def render_plans():
                 st.session_state.pop("goal_edit_target", None)
                 st.session_state[GOALS_KEY] = imported
                 st.session_state["next_goal_id"] = len(imported) + 1
-                st.session_state["plans_message"] = (True, f"목표 {len(imported)}개를 복원했습니다.")
+                st.session_state["plans_message"] = (True, f"목표 {len(imported)}개를 불러왔습니다.")
                 st.rerun()
 
     st.subheader("목표 추가")
@@ -668,7 +668,7 @@ def render_plans():
         with st.container(border=True, key=f"goal_card_{goal['id']}"):
             st.caption(f"{goal['category']} · 기한 {goal['due'] or '미설정'}")
             key = f"goal_done_{goal['id']}"
-            # 목표 데이터는 체크박스가 사라졌다 다시 만들어져도 세션에 남는다.
+            # 체크 상태를 세션에 저장
             st.checkbox(goal["title"], value=goal["done"], key=key, on_change=set_done,
                         args=(goal["id"], key))
 
@@ -701,10 +701,10 @@ def render_plans():
         goals.remove(goal)
         st.session_state["plans_message"] = (True, "목표를 삭제했습니다.")
         st.rerun()
-# 신입생 가이드와 준비 체크리스트
+# 신입생 가이드와 체크리스트
 CHECKLIST_KEY = "guide_preparation"
 def save_check(item_id, widget_key):
-    # 위젯과 별도로 체크 결과를 저장해 페이지를 옮긴 후에도 복원한다.
+    # 세션에 체크 상태 저장
     st.session_state[CHECKLIST_KEY][item_id] = st.session_state[widget_key]
 def render_guide():
     guide = load_data("freshman_guide.json")
@@ -752,19 +752,19 @@ def render_guide():
     for item in items:
         item_id = item["id"]
         key = f"guide_check_{item_id}"
-        # 페이지를 옮겨도 체크 상태는 기존 세션에서 복원한다.
+        # 저장한 체크 상태 읽기
         st.checkbox(item["label"], value=progress.get(item_id, False), key=key,
                     on_change=save_check, args=(item_id, key))
 
     st.page_link(PAGES["home"], label="홈으로")
     st.caption(guide["footer"])
-# 인문대학 공지 수집, 캐시와 조회 화면
+# 인문대학 공지 수집과 조회
 NOTICE_URL = "https://humanities.snu.ac.kr/community/notice"
 PAGE_COUNT = 3
 KST = timezone(timedelta(hours=9))
 def parse_notices(html):
     """원본 목록 표에서 제목 링크와 데스크톱용 메타데이터 열을 읽는다."""
-    # 응답 HTML을 BeautifulSoup 객체로 만들고 공지 목록 표를 찾는다.
+    # HTML에서 공지 표 찾기
     soup = BeautifulSoup(html, "html.parser")
     table = soup.find("table", class_="table-rows")
     if table is None:
@@ -775,7 +775,7 @@ def parse_notices(html):
     body = table.find("tbody")
     if body is None:
         raise ValueError("공지 표에서 본문을 찾지 못했습니다.")
-    # 게시판의 각 행을 하나씩 읽는다.
+    # 공지 행 순회
     for row in body.find_all("tr"):
         cells = row.find_all("td", recursive=False)
         title_cell = row.find("td", class_="title")
@@ -803,7 +803,7 @@ def parse_notices(html):
         views = None
         if count.isascii() and count.isdecimal():
             views = int(count)
-        # 공지 한 건을 딕셔너리로 만들어 목록에 추가한다.
+        # 공지 한 건을 딕셔너리로 저장
         notices.append({
             "category": cells[1].get_text(strip=True) or None,
             "title": link.get_text(" ", strip=True),
@@ -816,7 +816,7 @@ def parse_notices(html):
     return notices, skipped
 @st.cache_data(ttl=900, show_spinner=False)
 def collect_notices():
-    # 결과를 15분 동안 기억해 검색이나 페이지 이동마다 다시 요청하지 않는다.
+    # 수집 결과를 15분간 재사용
     notices = []
     seen_urls = []
     pages = 0
@@ -854,16 +854,16 @@ def reset_result_page():
     st.session_state[PAGE_KEY] = 1
 def notices_to_frame(notices):
     """수집한 공지를 표로 바꾸고 날짜·조회수를 정렬할 수 있게 변환한다."""
-    # 공지 딕셔너리 목록을 DataFrame으로 바꿔 검색과 정렬에 사용한다.
+    # 공지 목록을 DataFrame으로 변환
     frame = pd.DataFrame(notices)
     frame["category"] = frame["category"].fillna("분류 미표기")
     frame["published"] = pd.to_datetime(frame["published"], errors="coerce")
-    # Int64는 숫자가 없는 행도 유지할 수 있는 Pandas 정수 자료형이다.
+    # 누락값을 허용하는 정수형
     frame["views"] = frame["views"].astype("Int64")
     return frame
 def filter_notices(notices, keyword, category, sort,):
     """사용자가 고른 조건으로 표의 행을 걸러서 정렬한다."""
-    # 사용자가 입력한 검색어가 제목에 들어 있는 행을 고른다.
+    # 제목에서 검색어 찾기
     matches_title = notices["title"].str.contains(keyword.strip(), case=False, regex=False)
     results = notices[matches_title]
     if category is not None:
@@ -874,7 +874,7 @@ def filter_notices(notices, keyword, category, sort,):
         sort_fields = ["views", "published"]
     return results.sort_values(sort_fields, ascending=False, na_position="last")
 def show_charts(results):
-    # 화면과 CSV에서 쓰는 것과 같은 검색 결과를 집계한다.
+    # 검색 결과를 유형별로 집계
     categories = results["category"].value_counts()
     st.markdown("**공지 유형별 게시물 수**")
     st.bar_chart(categories.rename("게시물 수"), horizontal=True)
@@ -884,13 +884,13 @@ def show_charts(results):
     if dated.empty:
         st.caption("작성일이 있는 공지가 없어 월별 추이를 표시할 수 없습니다.")
         return
-    # 작성일을 기준으로 한 달씩 묶고, 각 달의 게시물 수를 센다.
+    # 월별 공지 수 집계
     dated = dated.set_index("published")
     monthly = dated.resample("MS").size()
     monthly.index.name = "작성 월"
     st.line_chart(monthly.rename("게시물 수"))
 def csv_bytes(results):
-    # 스프레드시트가 외부 제목이나 분류를 수식으로 해석하지 않도록 한다.
+    # CSV 값의 수식 해석 방지
     exported = results.copy()
     for col in ("category", "title"):
         safe_values = []
@@ -974,10 +974,10 @@ def render_notices():
             st.caption(f"{notice.category} · 작성일 {published} · 조회수 {views}")
             st.text(notice.title)
             st.link_button("원문 열기", notice.url, width="stretch")
-# 앱 시작과 사이드바 메뉴
+# 앱과 메뉴
 if __name__ == "__main__":
     st.set_page_config(page_title="2026 대학생활 회고", layout="wide", initial_sidebar_state="auto",)
-    # 한 파일의 화면 함수들을 메뉴에 묶어 기존 페이지 주소를 유지한다.
+    # 페이지와 메뉴 등록
     PAGES = {
         "home": st.Page(render_home, title="홈", default=True),
         "platformer": st.Page(render_platformer, title="2026 횡스크롤 게임", url_path="platformer"),
