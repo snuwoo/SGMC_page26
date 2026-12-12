@@ -1,4 +1,6 @@
 import json
+from base64 import b64encode
+from io import BytesIO
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from time import sleep
@@ -8,11 +10,10 @@ import pandas as pd
 import requests
 import streamlit as st
 from bs4 import BeautifulSoup
+from PIL import Image, ImageDraw, ImageOps
 
 
 # 파일 경로와 공통 데이터
-
-
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 DATA_DIR = ASSETS / "data"
@@ -23,13 +24,9 @@ IMAGE_BASE_URL = "https://raw.githubusercontent.com/snuwoo/SGMC_page26/c3af60677
 
 def load_data(filename):
     return json.loads((DATA_DIR / filename).read_text(encoding="utf-8"))
-
-
 def load_events():
     """타임라인과 추억 여행이 사용하는 공통 행사 데이터를 읽는다."""
     return load_data("events.json")
-
-
 def show_image(path, width="stretch"):
     if path is not None and path.is_file():
         # 브라우저가 공개 GitHub 주소에서 그림을 직접 읽는다.
@@ -37,14 +34,10 @@ def show_image(path, width="stretch"):
         st.image(image_url, width=width)
     else:
         st.info("이미지를 준비 중입니다.")
-
-
 def asset_path(relative):
     if relative:
         return RECAP_IMAGES / relative
     return None
-
-
 def available_photos(event):
     """화면에 표시할 이미지 경로만 반환하고 출처는 행사 데이터에 둔다."""
     photos = []
@@ -56,31 +49,19 @@ def available_photos(event):
         if path is not None and path.is_file():
             photos.append(path)
     return photos
-
-
 # 홈과 추억 여행
-
-
 def set_scene(number):
     st.session_state["recap_scene"] = number
     st.session_state["recap_slider"] = number
-
-
 def sync_scene_from_slider():
     st.session_state["recap_scene"] = st.session_state["recap_slider"]
-
-
 def start_recap():
     set_scene(1)
     st.session_state["recap_collected"] = []
-
-
 def collect_memory(event_id):
     collected = st.session_state["recap_collected"]
     if event_id not in collected:
         collected.append(event_id)
-
-
 def render_home():
     st.title("2026 대학생활 회고")
     st.write("사고뭉치반과 보낸 첫 대학생활을 돌아보고, 다음 학기를 준비해요.")
@@ -91,6 +72,8 @@ def render_home():
         if st.button("둘러보기", key="home_skip"):
             st.switch_page(PAGES["guide"])
     show_image(CLASS_GROUP_IMAGE)
+
+    st.page_link(PAGES["platformer"], label="횡스크롤 게임 도전")
 
     st.subheader("바로가기")
     st.write("추억 여행을 건너뛰어도 아래 카드나 사이드바에서 모든 기능을 이용할 수 있어요.")
@@ -110,8 +93,6 @@ def render_home():
     with right, st.container(border=True):
         st.page_link(PAGES["notices"], label="인문대학 공지사항", width="stretch")
         st.caption("인문대학 공지를 검색하고 분류별로 살펴보는 공간입니다.")
-
-
 def render_event_photo(event, key):
     photos = available_photos(event)
     if not photos:
@@ -121,8 +102,6 @@ def render_event_photo(event, key):
     if len(photos) > 1:
         selected = st.selectbox("이미지 선택", range(1, len(photos) + 1), key=key)
     show_image(photos[selected - 1])
-
-
 def render_recap():
     scenes = load_data("recap_scenes.json")
     events = {}
@@ -167,7 +146,6 @@ def render_recap():
                     f"{item['name']} 발견하기", key=f"collect_{event_id}",
                     on_click=collect_memory, args=(event_id,),
                 )
-
     if number == len(scenes):
         st.subheader("2026년 추억 결산")
         st.write(f"전체 {len(memory_ids)}개 중 {len(collected)}개를 모았어요. 이전 장면에서 놓친 추억도 다시 찾을 수 있어요.")
@@ -179,7 +157,6 @@ def render_recap():
                 found_titles.append("- " + title)
             else:
                 missed_titles.append("- " + title)
-
         found, missed = st.columns(2)
         with found, st.container(border=True):
             st.markdown("**모은 추억**")
@@ -202,6 +179,224 @@ def render_recap():
         if st.button(skip_label, key="recap_skip"):
             st.switch_page(PAGES["guide"])
     st.page_link(PAGES["album"], label="사진첩")
+    st.page_link(PAGES["platformer"], label="횡스크롤 게임 도전")
+
+
+# 횡스크롤 게임
+
+PLAYER_WIDTH = 16
+PLAYER_HEIGHT = 25
+GAME_FRAME = 1 / 120
+GAME_WIDTH = 400
+GAME_HEIGHT = 154
+
+
+def respawn_player(game, level):
+    point = level["checkpoints"][game["checkpoint"]]
+    game["x"] = point["x"]
+    game["y"] = point["y"] - PLAYER_HEIGHT
+    game["vy"] = 0
+    game["grounded"] = True
+
+
+def new_platform_game(level):
+    game = {"checkpoint": 0, "collected": [], "event": None,
+            "finished": False, "direction": 1, "fell": False}
+    respawn_player(game, level)
+    return game
+
+
+def touches_ground(game, left, right, top):
+    return (game["x"] < right and game["x"] + PLAYER_WIDTH > left
+            and game["y"] < GAME_HEIGHT + 18 and game["y"] + PLAYER_HEIGHT > top)
+
+
+def move_player(game, level, direction, jump=False):
+    if game["event"] or game["finished"]:
+        return
+    game["fell"] = False
+    if direction:
+        game["direction"] = direction
+    if jump and game["grounded"]:
+        game["vy"] = -187
+
+    # 좌우 이동을 먼저 계산하고, 지형 옆면을 만나면 멈춘다.
+    game["x"] += direction * level["move_speed"] * GAME_FRAME
+    for left, right, top in level["ground"]:
+        if direction and touches_ground(game, left, right, top):
+            if direction > 0:
+                game["x"] = left - PLAYER_WIDTH
+            else:
+                game["x"] = right
+    game["x"] = max(0, min(game["x"], level["width"] - PLAYER_WIDTH))
+
+    # 중력으로 아래쪽 속도가 늘어난다. 발판의 윗면은 떨어질 때만 막는다.
+    previous_bottom = game["y"] + PLAYER_HEIGHT
+    game["vy"] = min(330, game["vy"] + 590 * GAME_FRAME)
+    game["y"] += game["vy"] * GAME_FRAME
+    game["grounded"] = False
+    for left, right, top in level["ground"]:
+        if touches_ground(game, left, right, top):
+            if game["vy"] > 0:
+                game["y"] = top - PLAYER_HEIGHT
+                game["grounded"] = True
+            else:
+                game["y"] = GAME_HEIGHT + 18
+            game["vy"] = 0
+            break
+    for platform in level["platforms"]:
+        if (game["vy"] >= 0 and previous_bottom <= platform["y"] <= game["y"] + PLAYER_HEIGHT
+                and game["x"] < platform["x"] + platform["width"]
+                and game["x"] + PLAYER_WIDTH > platform["x"]):
+            game["y"] = platform["y"] - PLAYER_HEIGHT
+            game["vy"] = 0
+            game["grounded"] = True
+            break
+
+    if game["y"] >= GAME_HEIGHT:
+        respawn_player(game, level)
+        game["fell"] = True
+        return
+    if game["grounded"]:
+        for index, point in enumerate(level["checkpoints"]):
+            if game["x"] >= point["x"]:
+                game["checkpoint"] = index
+        if game["x"] >= level["finish"]:
+            game["finished"] = True
+
+    # 가까워진 아이템은 한 번만 모으고, 사진을 볼 동안 이동을 멈춘다.
+    for memory in level["memories"]:
+        event_id = memory["event_id"]
+        if (event_id not in game["collected"]
+                and abs(memory["x"] - (game["x"] + PLAYER_WIDTH / 2)) <= 22
+                and abs(memory["y"] - (game["y"] + PLAYER_HEIGHT / 2)) <= 10):
+            game["collected"].append(event_id)
+            game["event"] = event_id
+            break
+
+
+def platform_action(game, level, direction, jump=False):
+    frames = 100 if jump else 85
+    for frame in range(frames):
+        x_before = game["x"]
+        move_player(game, level, direction, jump and frame == 0)
+        if game["fell"] or game["event"] or game["finished"]:
+            break
+        if game["grounded"] and (jump or game["x"] == x_before):
+            break
+
+
+@st.cache_data
+def platform_art(path, size):
+    with Image.open(path) as source:
+        image = source.convert("RGBA")
+    if size:
+        return ImageOps.fit(image, size, Image.Resampling.NEAREST)
+    return image
+
+
+def draw_platform_game(game, level, events):
+    # 카메라는 플레이어를 따라가되, 맵의 양 끝 밖으로 나가지 않는다.
+    camera = max(0, min(level["width"] - GAME_WIDTH, round(game["x"] - 120)))
+    season = level["seasons"][0]
+    for stage in level["seasons"]:
+        if game["x"] >= stage["start"]:
+            season = stage
+
+    image = Image.new("RGBA", (GAME_WIDTH, GAME_HEIGHT), season["sky"])
+    background = asset_path(season["background"])
+    if background and background.is_file():
+        image.alpha_composite(platform_art(background, image.size))
+    drawing = ImageDraw.Draw(image)
+    for left, right, top in level["ground"]:
+        if right > camera and left < camera + GAME_WIDTH:
+            drawing.rectangle((left - camera, top, right - camera - 1, GAME_HEIGHT), fill=season["land"])
+            drawing.line((left - camera, top, right - camera - 1, top), fill=season["trim"], width=2)
+    for platform in level["platforms"]:
+        x = platform["x"] - camera
+        y = platform["y"]
+        drawing.rectangle((x, y, x + platform["width"], y + platform["height"]), fill=season["land"])
+        drawing.line((x, y, x + platform["width"], y), fill=season["trim"], width=2)
+
+    for memory in level["memories"]:
+        event_id = memory["event_id"]
+        x = memory["x"] - camera
+        if event_id in game["collected"] or not -14 < x < GAME_WIDTH + 14:
+            continue
+        item = asset_path(events[event_id]["item"]["image"])
+        if item and item.is_file():
+            image.alpha_composite(platform_art(item, (14, 14)), (x - 7, memory["y"] - 7))
+
+    flag = level["finish"] - camera
+    if 0 <= flag < GAME_WIDTH:
+        drawing.line((flag, 99, flag, 132), fill="#40325e", width=2)
+        drawing.rectangle((flag + 2, 99, flag + 17, 109), fill="#8752ad")
+    player = platform_art(RECAP_IMAGES / "game_player.png", (PLAYER_WIDTH, PLAYER_HEIGHT))
+    if game["direction"] < 0:
+        player = ImageOps.mirror(player)
+    image.alpha_composite(player, (round(game["x"]) - camera, round(game["y"])))
+
+    # 게임 화면은 매번 새로 그린 PNG이므로 브라우저에 그 결과를 직접 전달한다.
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    image_url = "data:image/png;base64," + b64encode(buffer.getvalue()).decode("ascii")
+    return season["name"], image_url
+
+
+def render_platformer():
+    st.title("2026 횡스크롤 게임")
+    st.write("버튼을 한 번 누를 때마다 캐릭터가 걷거나 점프해요. 아이템에 닿으면 사진과 이야기를 볼 수 있어요.")
+    st.caption("낭떠러지와 높은 지형 앞에서는 점프하세요. 아래로 떨어지면 최근 안전 지점으로 돌아갑니다.")
+    level = load_data("platform_level.json")
+    events = {}
+    for event in load_events():
+        events[event["id"]] = event
+    if "platform_game" not in st.session_state:
+        st.session_state["platform_game"] = new_platform_game(level)
+    game = st.session_state["platform_game"]
+    total = len(level["memories"])
+    st.progress(len(game["collected"]) / total, text=f"추억 {len(game['collected'])} / {total}")
+    season, image_url = draw_platform_game(game, level, events)
+    st.subheader(season)
+    st.image(image_url, width="stretch")
+    if game["fell"]:
+        st.info("안전 지점으로 돌아왔어요. 다음에는 점프로 건너보세요.")
+    if game["event"]:
+        event = events[game["event"]]
+        st.subheader(event["title"])
+        st.caption(event["date"])
+        st.write(event["description"])
+        render_event_photo(event, "platform_photo_" + event["id"])
+        if st.button("탐험 계속", type="primary"):
+            game["event"] = None
+            st.rerun()
+    elif game["finished"]:
+        st.subheader("2026년 추억 결산")
+        st.write(f"추억 {total}개 중 {len(game['collected'])}개를 모았어요.")
+        found, missed = st.columns(2)
+        with found, st.container(border=True):
+            st.markdown("**모은 추억**")
+            for event_id in game["collected"]:
+                st.write(events[event_id]["title"])
+        with missed, st.container(border=True):
+            st.markdown("**놓친 추억**")
+            for memory in level["memories"]:
+                event_id = memory["event_id"]
+                if event_id not in game["collected"]:
+                    st.write(events[event_id]["title"])
+    else:
+        left, right = st.columns(2)
+        left.button("← 걷기", on_click=platform_action, args=(game, level, -1), width="stretch")
+        right.button("걷기 →", on_click=platform_action, args=(game, level, 1), width="stretch")
+        left, middle, right = st.columns(3)
+        left.button("↖ 점프", on_click=platform_action, args=(game, level, -1, True), width="stretch")
+        middle.button("↑ 점프", on_click=platform_action, args=(game, level, 0, True), width="stretch")
+        right.button("점프 ↗", on_click=platform_action, args=(game, level, 1, True), width="stretch")
+    if st.button("다시 시작", key="platform_restart"):
+        st.session_state["platform_game"] = new_platform_game(level)
+        st.rerun()
+    st.page_link(PAGES["recap"], label="추억 여행으로 돌아가기")
+    st.page_link(PAGES["guide"], label="건너뛰고 신입생 가이드 열기")
 
 
 # 사고뭉치반 소개와 사진첩
@@ -510,19 +705,11 @@ def render_plans():
         goals.remove(goal)
         st.session_state["plans_message"] = (True, "목표를 삭제했습니다.")
         st.rerun()
-
-
 # 신입생 가이드와 준비 체크리스트
-
-
 CHECKLIST_KEY = "guide_preparation"
-
-
 def save_check(item_id, widget_key):
     # 위젯과 별도로 체크 결과를 저장해 페이지를 옮긴 후에도 복원한다.
     st.session_state[CHECKLIST_KEY][item_id] = st.session_state[widget_key]
-
-
 def render_guide():
     guide = load_data("freshman_guide.json")
 
@@ -575,16 +762,10 @@ def render_guide():
 
     st.page_link(PAGES["home"], label="홈으로")
     st.caption(guide["footer"])
-
-
 # 인문대학 공지 수집, 캐시와 조회 화면
-
-
 NOTICE_URL = "https://humanities.snu.ac.kr/community/notice"
 PAGE_COUNT = 3
 KST = timezone(timedelta(hours=9))
-
-
 def parse_notices(html):
     """원본 목록 표에서 제목 링크와 데스크톱용 메타데이터 열을 읽는다."""
     # 응답 HTML을 BeautifulSoup 객체로 만들고 공지 목록 표를 찾는다.
@@ -609,7 +790,6 @@ def parse_notices(html):
         if link is None or not link.get_text(strip=True):
             skipped += 1
             continue
-
         target = urlparse(urljoin(NOTICE_URL, link["href"]))
         if target.scheme != "https" or target.netloc != "humanities.snu.ac.kr" or target.path != "/community/notice":
             skipped += 1
@@ -638,8 +818,6 @@ def parse_notices(html):
     if not notices:
         raise ValueError("원본 공지 표에서 읽을 수 있는 게시물을 찾지 못했습니다.")
     return notices, skipped
-
-
 @st.cache_data(ttl=900, show_spinner=False)
 def collect_notices():
     # 결과를 15분 동안 기억해 검색이나 페이지 이동마다 다시 요청하지 않는다.
@@ -667,7 +845,6 @@ def collect_notices():
                 notices.append(notice)
         pages += 1
         skipped += dropped
-
     collected_at = None
     if pages:
         collected_at = datetime.now(KST)
@@ -675,16 +852,10 @@ def collect_notices():
         "notices": notices, "collected_at": collected_at,
         "pages": pages, "skipped_rows": skipped, "error": error,
     }
-
-
 RESULTS_PER_SCREEN = 8
 PAGE_KEY = "humanities_notice_result_page"
-
-
 def reset_result_page():
     st.session_state[PAGE_KEY] = 1
-
-
 def notices_to_frame(notices):
     """수집한 공지를 표로 바꾸고 날짜·조회수를 정렬할 수 있게 변환한다."""
     # 공지 딕셔너리 목록을 DataFrame으로 바꿔 검색과 정렬에 사용한다.
@@ -694,12 +865,7 @@ def notices_to_frame(notices):
     # Int64는 숫자가 없는 행도 유지할 수 있는 Pandas 정수 자료형이다.
     frame["views"] = frame["views"].astype("Int64")
     return frame
-
-
-def filter_notices(
-    notices, keyword, category,
-    sort,
-):
+def filter_notices(notices, keyword, category, sort,):
     """사용자가 고른 조건으로 표의 행을 걸러서 정렬한다."""
     # 사용자가 입력한 검색어가 제목에 들어 있는 행을 고른다.
     matches_title = notices["title"].str.contains(keyword.strip(), case=False, regex=False)
@@ -711,8 +877,6 @@ def filter_notices(
     else:
         sort_fields = ["views", "published"]
     return results.sort_values(sort_fields, ascending=False, na_position="last")
-
-
 def show_charts(results):
     # 화면과 CSV에서 쓰는 것과 같은 검색 결과를 집계한다.
     categories = results["category"].value_counts()
@@ -729,8 +893,6 @@ def show_charts(results):
     monthly = dated.resample("MS").size()
     monthly.index.name = "작성 월"
     st.line_chart(monthly.rename("게시물 수"))
-
-
 def csv_bytes(results):
     # 스프레드시트가 외부 제목이나 분류를 수식으로 해석하지 않도록 한다.
     exported = results.copy()
@@ -747,13 +909,10 @@ def csv_bytes(results):
         "views": "조회수", "url": "원문 링크",
     })
     return exported.to_csv(index=False).encode("utf-8-sig")
-
-
 def render_notices():
     st.title("인문대학 공지사항")
     st.write(f"서울대학교 인문대학 공지 게시판의 첫 {PAGE_COUNT}페이지를 읽어 분류, 제목, 작성일, 조회수를 모아요.")
     st.link_button("서울대학교 인문대학 공지 원본", NOTICE_URL)
-
     st.caption("공지 수집 결과는 15분 동안 재사용합니다. 수집 시각은 표시 중인 목록을 읽은 때입니다.")
     with st.spinner("인문대학 공지를 불러오는 중입니다."):
         result = collect_notices()
@@ -775,42 +934,27 @@ def render_notices():
     )
     if snapshot["skipped_rows"]:
         st.caption(f"제목이나 원문 링크를 확인할 수 없는 행 {snapshot['skipped_rows']}개를 제외했습니다.")
-
     notices = notices_to_frame(snapshot["notices"])
-
     with st.container(key="notice_filters"):
-        keyword = st.text_input(
-            "제목 검색", placeholder="예: 장학금, 휴학, 행사", on_change=reset_result_page
-        )
+        keyword = st.text_input("제목 검색", placeholder="예: 장학금, 휴학, 행사", on_change=reset_result_page)
         categories = ["전체 분류"]
         categories.extend(sorted(notices["category"].unique()))
         category = st.selectbox("원본 분류", categories, on_change=reset_result_page)
         if category == "전체 분류":
             category = None
         sort = st.selectbox("정렬", ["최신순", "조회수순"], on_change=reset_result_page)
-    st.caption(
-        "제목이나 게시판의 원본 분류로 찾고, 최신순 또는 조회수순으로 볼 수 있어요."
-    )
-
+    st.caption("제목이나 게시판의 원본 분류로 찾고, 최신순 또는 조회수순으로 볼 수 있어요.")
     results = filter_notices(notices, keyword, category, sort)
-
     st.subheader(f"검색 결과 {len(results):,}건")
     if results.empty:
         st.info("조건에 맞는 공지가 없습니다. 검색어나 분류를 바꿔 보세요.")
         st.stop()
 
-    st.download_button(
-        "검색 결과 CSV 다운로드",
-        data=csv_bytes(results),
-        file_name="snu-humanities-notices.csv",
-        mime="text/csv",
-        on_click="ignore",
-    )
+    st.download_button("검색 결과 CSV 다운로드", data=csv_bytes(results), file_name="snu-humanities-notices.csv", mime="text/csv", on_click="ignore",)
     st.caption(
         "첨부파일과 자세한 내용은 각 공지의 ‘원문 열기’에서 확인하세요. "
         "CSV에는 검색·분류 조건에 맞는 공지가 모두 담깁니다."
     )
-
     with st.expander("검색 결과 통계"):
         st.write(
             "분류별 그래프는 현재 검색 결과의 공지 수를 비교합니다. "
@@ -818,7 +962,6 @@ def render_notices():
             "두 그래프 모두 전체 게시판이 아닌 수집 범위의 검색 결과를 보여줍니다."
         )
         show_charts(results)
-
     page_count = (len(results) + RESULTS_PER_SCREEN - 1) // RESULTS_PER_SCREEN
     if st.session_state.get(PAGE_KEY, 1) > page_count:
         reset_result_page()
@@ -835,20 +978,13 @@ def render_notices():
             st.caption(f"{notice.category} · 작성일 {published} · 조회수 {views}")
             st.text(notice.title)
             st.link_button("원문 열기", notice.url, width="stretch")
-
-
 # 앱 시작과 사이드바 메뉴
-
-
 if __name__ == "__main__":
-    st.set_page_config(
-        page_title="2026 대학생활 회고",
-        layout="wide",
-        initial_sidebar_state="auto",
-    )
+    st.set_page_config(page_title="2026 대학생활 회고", layout="wide", initial_sidebar_state="auto",)
     # 한 파일의 화면 함수들을 메뉴에 묶어 기존 페이지 주소를 유지한다.
     PAGES = {
         "home": st.Page(render_home, title="홈", default=True),
+        "platformer": st.Page(render_platformer, title="2026 횡스크롤 게임", url_path="platformer"),
         "recap": st.Page(render_recap, title="2026 추억 여행", url_path="game"),
         "class_intro": st.Page(render_class_intro, title="사고뭉치반 소개", url_path="class_intro"),
         "album": st.Page(render_album, title="타임라인과 사진첩", url_path="album"),
@@ -857,7 +993,7 @@ if __name__ == "__main__":
         "notices": st.Page(render_notices, title="인문대학 공지사항", url_path="notices"),
     }
     current_page = st.navigation({
-        "대학생활 회고": [PAGES["home"], PAGES["recap"], PAGES["class_intro"], PAGES["album"]],
+        "대학생활 회고": [PAGES["home"], PAGES["recap"], PAGES["platformer"], PAGES["class_intro"], PAGES["album"]],
         "계획과 안내": [PAGES["plans"], PAGES["guide"], PAGES["notices"]],
     })
     current_page.run()
