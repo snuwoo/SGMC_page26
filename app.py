@@ -18,6 +18,7 @@ ASSETS = ROOT / "assets"
 DATA_DIR = ASSETS / "data"
 RECAP_IMAGES = ASSETS / "recap"
 CLASS_GROUP_IMAGE = ASSETS / "class_group.png"
+IMAGE_BASE_URL = "https://raw.githubusercontent.com/snuwoo/SGMC_page26/c3af606770fc4fa96cdd9112876e509cc10fd09b/"
 
 
 def load_data(filename):
@@ -31,7 +32,9 @@ def load_events():
 
 def show_image(path, width="stretch"):
     if path is not None and path.is_file():
-        st.image(str(path), width=width)
+        # 브라우저가 공개 GitHub 주소에서 그림을 직접 읽는다.
+        image_url = IMAGE_BASE_URL + path.relative_to(ROOT).as_posix()
+        st.image(image_url, width=width)
     else:
         st.info("이미지를 준비 중입니다.")
 
