@@ -347,9 +347,6 @@ def render_platformer():
     st.title("2026 횡스크롤 게임")
     st.write("버튼을 한 번 누를 때마다 캐릭터가 걷거나 점프해요. 아이템에 닿으면 사진과 이야기를 볼 수 있어요.")
     st.caption("낭떠러지와 높은 지형 앞에서는 점프하세요. 아래로 떨어지면 최근 안전 지점으로 돌아갑니다.")
-    st.link_button("Pygame 웹 버전 열기", "/app/static/pygame/index.html")
-    st.caption("Pygame 웹 버전은 새 탭에서 열립니다. 화면을 한 번 클릭한 뒤 방향키나 터치 버튼을 사용하세요.")
-    st.caption("아래에서는 Streamlit 버튼으로 같은 맵을 플레이할 수 있습니다.")
     level = load_data("platform_level.json")
     events = {}
     for event in load_events():
